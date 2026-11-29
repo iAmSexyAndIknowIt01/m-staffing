@@ -4,6 +4,7 @@ import { useRef, type FormEvent, type ReactNode } from "react"
 import { Building2, Camera, Check, Loader2 } from "lucide-react"
 import type { CompanyProfileInfo } from "./CompanyProfileView"
 import CompanyCover from "./CompanyCover"
+import CompanyAddressPicker from "./CompanyAddressPicker"
 import { COMPANY_COVERS, toCompanyCover } from "@/lib/companyCovers"
 
 interface Props {
@@ -197,6 +198,18 @@ export default function CompanyProfileEditForm({
         <Field label="Нэвтрэх имэйл" hint="Нэвтрэх имэйлийг энд өөрчлөх боломжгүй.">
           <input type="email" disabled value={value.email} className={`${inputClass} bg-slate-50 text-slate-500 cursor-not-allowed`} />
         </Field>
+      </Section>
+
+      <Section title="Хаяг, байршил" description="Ажил хайгчид таныг газрын зураг дээр олох боломжтой болно. Хаягаа хайх эсвэл газрын зураг дээр дарж тэмдэглэнэ үү.">
+        <CompanyAddressPicker
+          value={{
+            address: value.address ?? "",
+            address_lat: value.address_lat ?? null,
+            address_lng: value.address_lng ?? null,
+          }}
+          onChange={(next) => onChange({ ...value, ...next })}
+          inputClass={inputClass}
+        />
       </Section>
 
       {/* ҮЙЛДЛҮҮД */}

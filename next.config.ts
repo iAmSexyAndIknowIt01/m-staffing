@@ -9,8 +9,8 @@ const SECURITY_HEADERS = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   // Гадны сайт руу шилжихэд зөвхөн домэйныг дамжуулна (URL дахь параметр алдагдахгүй)
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Ашигладаггүй төхөөрөмжийн эрхийг хаана
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  // Ашигладаггүй төхөөрөмжийн эрхийг хаана (байршлыг зөвхөн өөрийн сайтад — хаяг сонгох газрын зураг)
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=()" },
   // Зөвхөн HTTPS-ээр холбогдоно (2 жил)
   { key: "Strict-Transport-Security", value: "max-age=63072000" },
 ]

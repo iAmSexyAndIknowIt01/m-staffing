@@ -15,6 +15,10 @@ export interface CompanyProfileUpdate {
   facebook_url: string | null
   linkedin_url: string | null
   logo_url: string | null
+  // Хаягийн текст ба газрын зураг дээр сонгосон цэг (координат хоёулаа эсвэл аль нь ч биш)
+  address: string | null
+  address_lat: number | null
+  address_lng: number | null
   // Cover загвар (src/lib/companyCovers.ts). Илгээгээгүй бол хадгалсан утгад хүрэхгүй.
   cover_style?: string
 }
@@ -35,6 +39,7 @@ const TEXT_FIELDS = [
   ["description", 5000, "Тайлбар"],
   ["industry", 100, "Салбар"],
   ["company_size", 50, "Компанийн хэмжээ"],
+  ["address", 300, "Хаяг"],
 ] as const
 
 const URL_FIELDS = [
@@ -43,6 +48,14 @@ const URL_FIELDS = [
   ["linkedin_url", "LinkedIn-ий"],
   ["logo_url", "Логоны"],
 ] as const
+
+// null/undefined/"" -> null, муж доторх тоо -> тоо, бусад -> undefined (буруу)
+function optionalCoord(value: unknown, limit: number): number | null | undefined {
+  if (value === undefined || value === null || value === "") return null
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN
+  if (!Number.isFinite(n) || Math.abs(n) > limit) return undefined
+  return n
+}
 
 export function parseCompanyProfile(input: unknown): Result {
   if (!input || typeof input !== "object") return { ok: false, error: "Мэдээлэл дутуу байна." }
@@ -65,6 +78,14 @@ export function parseCompanyProfile(input: unknown): Result {
     if (value === undefined) return { ok: false, error: `${label} холбоос буруу байна.` }
     data[field] = value
   }
+
+  const lat = optionalCoord(body.address_lat, 90)
+  const lng = optionalCoord(body.address_lng, 180)
+  if (lat === undefined || lng === undefined || (lat === null) !== (lng === null)) {
+    return { ok: false, error: "Газрын зураг дээрх байршил буруу байна." }
+  }
+  data.address_lat = lat
+  data.address_lng = lng
 
   if ("cover_style" in body) {
     if (!isCompanyCover(body.cover_style)) return { ok: false, error: "Cover загвар буруу байна." }
