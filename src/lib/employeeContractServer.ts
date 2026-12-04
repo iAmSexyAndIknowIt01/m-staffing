@@ -8,6 +8,7 @@ import {
   type ContractFile,
   type EmployeeContract,
 } from "@/lib/employeeContracts"
+import type { BadgeGiver, GivenBadge } from "@/lib/contractBadges"
 
 // Гэрээний архивын сервер талын туслахууд (зөвхөн API route-оос)
 
@@ -33,6 +34,12 @@ export async function getStaffEmail(): Promise<string | null> {
   return normalizeEmail(session.email)
 }
 
+export async function getStaffUser(): Promise<{ id: string; email: string } | null> {
+  const session = await getSession()
+  if (!session?.userId || session.role !== "staff" || !session.email) return null
+  return { id: session.userId, email: normalizeEmail(session.email) }
+}
+
 // Ажилтанд харуулах багана: компанийн дотоод тэмдэглэлийг оруулахгүй
 export const STAFF_CONTRACT_COLUMNS =
   "id, company_id, employee_name, gender, birth_date, position, start_date, end_date, files, extensions, acknowledged_at, created_at, updated_at"
@@ -56,11 +63,27 @@ export function stripExtensionNotes(extensions: ContractExtension[] = []): Contr
 
 // Энэ имэйлээр бүртгэлтэй ажилтан байгаа эсэх (компанид мэдээлэл болгон харуулна)
 export async function staffAccountExists(email: string): Promise<boolean> {
+  return (await findStaffIdByEmail(email)) !== null
+}
+
+export async function findStaffIdByEmail(email: string): Promise<string | null> {
   // ilike-ийн тусгай тэмдэгтийг (_ %) энгийн тэмдэгт болгоно — том, жижиг үсэг ялгахгүй тэнцүү харьцуулалт
   const pattern = email.replace(/[\\%_]/g, (c) => `\\${c}`)
   const { data, error } = await supabase.from("mt_staff").select("id").ilike("email", pattern).limit(1)
   if (error) throw new Error(error.message)
-  return (data?.length ?? 0) > 0
+  return data?.[0]?.id ?? null
+}
+
+// Тухайн гэрээнд нэг талын өгсөн badge-ууд
+export async function getContractBadges(contractId: string, giver: BadgeGiver): Promise<GivenBadge[]> {
+  const { data, error } = await supabase
+    .from("mt_contract_badge")
+    .select("period, badge, created_at")
+    .eq("contract_id", contractId)
+    .eq("giver_role", giver)
+    .order("period")
+  if (error) throw new Error(error.message)
+  return (data ?? []) as GivenBadge[]
 }
 
 export function storage() {

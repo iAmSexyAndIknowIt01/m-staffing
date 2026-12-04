@@ -1,4 +1,5 @@
 "use client"
+import ProfileBadges from "@/components/badges/ProfileBadges"
 
 import {
   AlertTriangle,
@@ -689,6 +690,7 @@ export default function StaffProfilePage() {
 
         {/* БАРУУН: ДЭЛГЭРЭНГҮЙ */}
         <div className="lg:col-span-2 space-y-5 sm:space-y-6">
+          <ProfileBadges type="staff" id="me" />
           {/* ТАНИЛЦУУЛГА */}
           <Section
             icon={UserRound}

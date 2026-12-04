@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
+import { awardFirstStepBadge } from "@/lib/systemBadgeServer"
 
 export async function GET() {
   try {
@@ -13,6 +14,9 @@ export async function GET() {
         { status: 401 }
       )
     }
+
+    // Профайлаа 100% бөглөөд ажил хайж эхэлсэнд системээс "Анхны алхам" badge (нэг л удаа)
+    if (session.role === "staff") after(() => awardFirstStepBadge({ staffId: userId }))
 
     // 1. Эхлээд зөвхөн ажлын байрууд болон хүсэлтүүдийг татна (ажилтны ажиллах боломжтой цагтай зэрэг)
     const availabilityQuery = supabase.from("mt_profile").select("availability").eq("user_id", userId).maybeSingle()

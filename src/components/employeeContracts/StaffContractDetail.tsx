@@ -7,6 +7,7 @@ import { showConfirm } from "@/components/common/AppDialog"
 import { GENDER_LABELS, ageOn, formatDate, formatPeriod, getContractStatus, originalEndDate, progressLabel } from "@/lib/employeeContracts"
 import { ProgressBar, StatusBadge } from "./ContractBits"
 import { ContractPages, ExtensionHistory, Fact, useContractViewer } from "./ContractViewer"
+import ContractBadgePanel from "@/components/badges/ContractBadgePanel"
 import { CompanyLogo, type StaffContract } from "./StaffContracts"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
@@ -145,6 +146,8 @@ export default function StaffContractDetail({ id }: { id: string }) {
         originalEnd={originalEndDate(contract) as string}
         onOpen={viewer.open}
       />
+
+      <ContractBadgePanel endpoint={`/api/staff/employee-contracts/${id}/badges`} giver="staff" reloadKey={`${contract.updated_at}|${contract.acknowledged_at ?? ""}`} />
 
       {viewer.element}
     </div>

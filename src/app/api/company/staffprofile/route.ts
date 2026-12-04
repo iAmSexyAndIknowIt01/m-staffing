@@ -148,6 +148,7 @@ export async function GET(request: Request) {
 
     // ТАНЫ АЖИЛТНЫ API-ТАЙ ЯГ ИЖИЛХЭН БҮТЭЦТЭЙ БОЛГОЖ НЭГТГЭХ (avatar_url болгов)
     const profile = {
+      staff_id: realStaffId,
       full_name: staffData 
         ? `${staffData.last_name || ""} ${staffData.first_name || ""}`.trim()
         : "Ажил горилогч (Нэр бөглөөгүй)",

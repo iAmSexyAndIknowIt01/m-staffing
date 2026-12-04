@@ -1,5 +1,6 @@
 "use client"
 
+import ProfileBadges from "@/components/badges/ProfileBadges"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import {
@@ -48,6 +49,8 @@ interface Props {
   jobHref?: ((jobId: string) => string) | null
   // Толгой хэсгийн баруун талд харуулах товч (жишээ нь "Мэдээлэл засах")
   actions?: ReactNode
+  // Ажилтнуудаас авсан badge харуулах компанийн id ("me" = өөрийн)
+  badgesId?: string | null
 }
 
 const JOB_TYPE_LABELS: Record<string, string> = {
@@ -142,7 +145,7 @@ function JobsPagination({ page, total, onChange }: { page: number; total: number
 const Empty = () => <span className="text-slate-400 font-normal">Мэдээлэл оруулаагүй</span>
 
 // Ажил хайгчид харагдах компанийн албан ёсны профайл (зөвхөн харах)
-export default function CompanyProfileView({ profile, jobs, jobHref, actions }: Props) {
+export default function CompanyProfileView({ profile, jobs, jobHref, actions, badgesId }: Props) {
   const name = profile.company_name || "Компанийн нэр"
   const [jobsPage, setJobsPage] = useState(1)
   const totalJobPages = Math.max(1, Math.ceil(jobs.length / JOBS_PER_PAGE))
@@ -285,6 +288,7 @@ export default function CompanyProfileView({ profile, jobs, jobHref, actions }: 
         {/* БАРУУН: БАЙГУУЛЛАГЫН МЭДЭЭЛЭЛ, ХОЛБОО БАРИХ */}
         {/* Өндрийг хязгаарлахгүй — хаяг, газрын зураг таслагдахгүй бүтэн харагдана */}
         <aside className="space-y-6">
+          <ProfileBadges type="company" id={badgesId} />
           <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
             <h2 className="text-base font-semibold text-slate-900 pb-1">Байгууллагын мэдээлэл</h2>
             <InfoRow icon={<Briefcase className="w-4 h-4" />} label="Үйл ажиллагааны чиглэл">
