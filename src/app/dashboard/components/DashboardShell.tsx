@@ -6,6 +6,7 @@ import LinkNext from "next/link"
 import { Briefcase, Building2, ChevronLeft, FileSignature, FileText, LayoutDashboard, LogOut, Menu, PlusCircle, Search, Send, Settings, User, Users, X, type LucideIcon } from "lucide-react"
 import { CONTRACTS_ENABLED } from "@/lib/features"
 import ThemeToggle from "@/components/theme/ThemeToggle"
+import { DashboardRoleContext } from "@/components/common/DashboardPageHelp"
 
 interface DashboardShellProps {
   userId: string
@@ -25,7 +26,9 @@ const STAFF_NAV: NavItem[] = [
   { href: "/dashboard/staff/profile", label: "Миний профайл", icon: User },
   { href: "/dashboard/staff/cv", label: "Миний CV", icon: FileText },
   { href: "/dashboard/staff/requests", label: "Миний хүсэлт", icon: Send },
-  ...(CONTRACTS_ENABLED ? [{ href: "/dashboard/staff/contracts", label: "Миний гэрээ", icon: FileSignature }] : []),
+  // Ажил олгогч ажилтны имэйлээр бүртгэсэн гэрээнүүд
+  { href: "/dashboard/staff/employee-contracts", label: "Миний гэрээ", icon: FileSignature },
+  ...(CONTRACTS_ENABLED ? [{ href: "/dashboard/staff/contracts", label: "Цахим гэрээ", icon: FileSignature }] : []),
   { href: "/dashboard/staff/settings", label: "Тохиргоо", icon: Settings },
 ]
 
@@ -34,7 +37,9 @@ const COMPANY_NAV: NavItem[] = [
   { href: "/dashboard/company/post-job", label: "Зар нэмэх", icon: PlusCircle },
   { href: "/dashboard/company/applicants", label: "Анкетууд", icon: Users },
   { href: "/dashboard/company/profile", label: "Компанийн профайл", icon: Building2 },
-  ...(CONTRACTS_ENABLED ? [{ href: "/dashboard/company/contracts", label: "Гэрээ", icon: FileSignature }] : []),
+  // Ажилтантай байгуулсан гэрээний зураг, үндсэн мэдээллийн архив
+  { href: "/dashboard/company/employee-contracts", label: "Гэрээ", icon: FileSignature },
+  ...(CONTRACTS_ENABLED ? [{ href: "/dashboard/company/contracts", label: "Цахим гэрээ", icon: FileSignature }] : []),
   { href: "/dashboard/company/settings", label: "Тохиргоо", icon: Settings },
 ]
 
@@ -230,7 +235,8 @@ export default function DashboardShell({ userId, userRole, onLogout, children }:
 
       {/* 3. ҮНДСЭН КОНТЕНТ */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-12 overflow-x-clip w-full flex flex-col">
-        {children}
+        {/* Хуудасны гарчгийн хажуух «?» товч (DashboardPageHelp) эрхээр нь заавар сонгоно */}
+        <DashboardRoleContext value={userRole}>{children}</DashboardRoleContext>
       </main>
 
     </div>

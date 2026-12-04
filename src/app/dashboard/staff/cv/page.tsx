@@ -9,6 +9,7 @@ import EmptyState from "@/components/common/EmptyState"
 import type { AvailabilityDay } from "@/types/profile"
 import { getErrorMessage } from "@/lib/errors"
 import { showAlert } from "@/components/common/AppDialog"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface ProfileData {
   full_name: string
@@ -154,7 +155,10 @@ export default function StaffCVPage() {
           >
             <ArrowLeft className="w-4 h-4" /> Миний профайл
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Миний CV</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 min-w-0">Миний CV</h1>
+            <DashboardPageHelp />
+          </div>
           <p className="text-sm text-gray-500 mt-1">Профайлын мэдээллээс автоматаар үүссэн CV. Өөрчлөхийн тулд профайлаа засна уу.</p>
         </div>
         <button

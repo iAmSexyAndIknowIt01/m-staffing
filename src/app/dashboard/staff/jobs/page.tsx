@@ -17,6 +17,7 @@ import { useSearchParams } from "next/navigation"
 import { getErrorMessage } from "@/lib/errors"
 import { getJobTypeLabel } from "@/lib/jobPost"
 import EmptyState from "@/components/common/EmptyState"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Company {
   id?: string
@@ -427,7 +428,10 @@ export default function StaffJobsPage() {
       {/* ТОЛГОЙ ХЭСЭГ */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Нээлттэй ажлын байрууд</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">Нээлттэй ажлын байрууд</h1>
+            <DashboardPageHelp />
+          </div>
           <p className="text-sm text-gray-400 mt-1">
             Танд тохирох {filteredJobs.length} ажлын санал байна
             {" • "}

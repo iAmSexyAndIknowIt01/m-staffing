@@ -7,6 +7,7 @@ import LoadingLayout from "@/components/common/LoadingLayout"
 import BackLink from "@/components/common/BackLink"
 import EmptyState from "@/components/common/EmptyState"
 import { CARD_HOVER, ICON_HOVER } from "@/lib/cardMotion"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Tip {
   id: string
@@ -50,7 +51,10 @@ export default function TipsPage() {
     <div className="max-w-3xl mx-auto space-y-8 py-6 animate-fade-in">
       <div className="space-y-2">
         <BackLink href="/dashboard" label="Хянах самбар" />
-        <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">Зөвлөгөө</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">Зөвлөгөө</h1>
+          <DashboardPageHelp />
+        </div>
       </div>
 
       <div className="stagger-in space-y-6">

@@ -6,6 +6,7 @@ import type { CompanyProfileInfo } from "./CompanyProfileView"
 import CompanyCover from "./CompanyCover"
 import CompanyAddressPicker from "./CompanyAddressPicker"
 import { COMPANY_COVERS, toCompanyCover } from "@/lib/companyCovers"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Props {
   value: CompanyProfileInfo
@@ -112,7 +113,10 @@ export default function CompanyProfileEditForm({
             </button>
 
             <div className="flex-1 min-w-0 sm:mt-16">
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Профайл засах</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight min-w-0">Профайл засах</h1>
+                <DashboardPageHelp />
+              </div>
               <p className="mt-1 text-sm text-slate-500">
                 Энд оруулсан мэдээлэл ажил хайгчдад таны байгууллагын профайл дээр харагдана.
               </p>

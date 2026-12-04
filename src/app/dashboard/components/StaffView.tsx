@@ -27,6 +27,7 @@ import { getErrorMessage } from "@/lib/errors"
 import { Progress, STATUS, toRequestStatus } from "@/components/staff/requests/requestStatus"
 import { CompanyLogo, VerifiedCompanyName } from "@/components/staff/jobs/CompanyIdentity"
 import ProfileTipModal from "@/components/staff/ProfileTipModal"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 // Профайлын зөвлөмжийн цонх: нэг нэвтрэлтэд (session) нэг удаа, «Дахин харуулахгүй» бол бүрмөсөн нуух
 const tipHiddenKey = (userId: string) => `mstaffing:profile-tip-hidden:${userId}`
@@ -197,7 +198,10 @@ export default function StaffView({ userId }: StaffViewProps) {
           <p style={delay(200)} className="dash-in text-sm font-medium text-slate-300">
             {now.getMonth() + 1} сарын {now.getDate()}, {WEEKDAYS[now.getDay()]} гараг
           </p>
-          <h1 style={delay(280)} className="dash-in mt-1 text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight">{greeting(now)}!</h1>
+          <div className="mt-1 flex items-center gap-1.5">
+            <h1 style={delay(280)} className="dash-in text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight min-w-0">{greeting(now)}!</h1>
+            <DashboardPageHelp onDark />
+          </div>
           <p style={delay(360)} className="dash-in mt-2 text-sm sm:text-base text-slate-300">
             {recommendedJobs.length > 0
               ? `Танд ${recommendedJobs.length} нээлттэй ажлын байр санал болгож байна.`

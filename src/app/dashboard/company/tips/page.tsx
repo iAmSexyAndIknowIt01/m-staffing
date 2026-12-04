@@ -4,6 +4,7 @@ import { Handshake, PenLine, Lightbulb } from "lucide-react"
 import { useState, useEffect } from "react"
 import BackLink from "@/components/common/BackLink"
 import { CARD_HOVER } from "@/lib/cardMotion"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Tip {
   id: number
@@ -47,7 +48,10 @@ export default function CompanyTipsPage() {
       {/* Толгой хэсэг */}
       <div className="space-y-2">
         <BackLink href="/dashboard" label="Хянах самбар" />
-        <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">HR хөтөч & Зөвлөмж</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">HR хөтөч & Зөвлөмж</h1>
+          <DashboardPageHelp />
+        </div>
       </div>
 
       {/* Таб сэлгэгч */}

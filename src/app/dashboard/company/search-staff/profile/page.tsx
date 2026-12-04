@@ -14,6 +14,7 @@ import EducationModal from "@/components/profile/modals/EducationModal"
 import { getErrorMessage } from "@/lib/errors"
 import LoadingLayout from "@/components/common/LoadingLayout"
 import BackLink from "@/components/common/BackLink"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 type Experience = {
   company: string
@@ -310,7 +311,10 @@ export default function StaffProfilePage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <BackLink href={backHref} label="Ажилтан хайх" className="mb-2" />
-          <h1 className="text-3xl font-extrabold text-gray-900">Ажилтны профайл</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-3xl font-extrabold text-gray-900 min-w-0">Ажилтны профайл</h1>
+            <DashboardPageHelp />
+          </div>
           <p className="text-sm text-gray-400 mt-1">Ажил олгогчийн харах горим</p>
         </div>
         {contactAccess && (

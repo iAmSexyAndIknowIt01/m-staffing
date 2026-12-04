@@ -31,6 +31,7 @@ import {
 } from "@/lib/planCatalog"
 import { EXPIRY_WARNING_DAYS, LOT_SOURCE_LABELS, daysUntilExpiry, isLotActive, type TokenLot } from "@/lib/tokenLots"
 import { CARD_HOVER } from "@/lib/cardMotion"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 // Billing хуудсанд харуулах сүүлийн мөрийн тоо (бүгдийг дэлгэрэнгүй хуудсаас)
 const PREVIEW_ROWS = 10
@@ -176,7 +177,10 @@ export default function BillingPage() {
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">Багц, төлбөр</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">Багц, төлбөр</h1>
+              <DashboardPageHelp />
+            </div>
             <p className="text-gray-500 text-sm">M токены үлдэгдэл, багц худалдан авалт, түүх.</p>
           </div>
           <button

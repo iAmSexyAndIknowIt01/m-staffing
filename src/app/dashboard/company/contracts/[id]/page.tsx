@@ -36,6 +36,7 @@ import {
 import { getErrorMessage } from "@/lib/errors"
 import { toWorkHoursDraft, workHoursErrors, workHoursFromDraft, type WorkHoursDraft } from "@/lib/workSchedule"
 import type { Contract, ContractAction, ContractEvent, ContractSalaryType, ContractTemplate, ContractTerms } from "@/types/contract"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface TermsForm {
   position: string
@@ -325,7 +326,10 @@ export default function CompanyContractDetailPage() {
       <div className="pt-2 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div>
           <BackToListLink href="/dashboard/company/contracts" className="text-xs font-bold text-gray-400 hover:text-orange-600">← Гэрээ</BackToListLink>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight mt-1">{contract.position}</h1>
+          <div className="mt-1 flex items-center gap-1.5">
+            <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">{contract.position}</h1>
+            <DashboardPageHelp />
+          </div>
           <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-gray-500">
             <span className="font-mono">{contract.contract_number}</span>
             <span>·</span>
