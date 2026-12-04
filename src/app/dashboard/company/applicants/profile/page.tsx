@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation"
 import { getErrorMessage } from "@/lib/errors"
 import LoadingLayout from "@/components/common/LoadingLayout"
 import BackLink from "@/components/common/BackLink"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 type Experience = {
   company: string
@@ -177,7 +178,10 @@ function ApplicantProfileContent() {
     <div className="max-w-5xl mx-auto space-y-8 pb-12">
       <div>
         <BackLink href={backHref} label={backLabel} className="mb-2" />
-        <h1 className="text-3xl font-extrabold text-gray-900">Ажил горилогчийн профайл</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-3xl font-extrabold text-gray-900 min-w-0">Ажил горилогчийн профайл</h1>
+          <DashboardPageHelp />
+        </div>
         <p className="text-sm text-gray-400 mt-1">Ирүүлсэн анкетын дэлгэрэнгүй мэдээлэл</p>
       </div>
 

@@ -19,6 +19,7 @@ import type { CompanyPublicJob } from "@/lib/companyJobs"
 import CompanyCover from "./CompanyCover"
 import CompanyLocationMap from "./CompanyLocationMap"
 import { googleMapsUrl, hasCoords } from "@/lib/osmMap"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export interface CompanyProfileInfo {
   company_name: string
@@ -168,7 +169,10 @@ export default function CompanyProfileView({ profile, jobs, jobHref, actions }: 
 
             {/* Нэр, товч бар хар зурвасны доор эхэлнэ (лого л зурвас руу давхцана) */}
             <div className="flex-1 min-w-0 sm:mt-16">
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight break-words">{name}</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight break-words min-w-0">{name}</h1>
+                <DashboardPageHelp />
+              </div>
               {profile.tagline && <p className="mt-1 text-sm sm:text-base text-slate-500">{profile.tagline}</p>}
             </div>
 

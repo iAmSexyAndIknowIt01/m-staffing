@@ -5,6 +5,7 @@ import Footer from "@/components/landing/Footer"
 import { LegalArticles, LegalLoadError, getLegalRows, sectionId, type LegalTable } from "@/components/landing/LegalDocument"
 import { SITE_CONTACT, SITE_NAME } from "@/lib/siteInfo"
 import LegalToc from "./LegalToc"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export type LegalDocKey = "terms" | "privacy"
 
@@ -69,7 +70,10 @@ export default async function LegalDocumentPage({ doc, context = "public" }: Leg
                 <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-orange-600">
                   <Scale className="w-4 h-4" aria-hidden="true" /> {SITE_NAME} · Хууль эрх зүйн баримт бичиг
                 </p>
-                <h1 className="mt-3 text-3xl md:text-4xl font-bold tracking-tight text-slate-900">{title}</h1>
+                <div className="mt-3 flex items-center gap-1.5">
+                  <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 min-w-0">{title}</h1>
+                  <DashboardPageHelp />
+                </div>
                 <p className="mt-3 text-base leading-relaxed text-slate-500">{description}</p>
               </div>
             </div>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { supabase } from "@/lib/supabase" // Supabase-ийг шууд импортлов
 import ApplicantsList from "./ApplicantsList"
 import { one } from "@/lib/relation"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export const dynamic = "force-dynamic"
 
@@ -61,7 +62,10 @@ export default async function ApplicantsPage() {
   return (
     <div className="max-w-6xl w-full min-w-0 mx-auto animate-fade-in pb-6">
       <div className="mb-6 md:mb-8 pt-2">
-        <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">Ирсэн анкетууд</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">Ирсэн анкетууд</h1>
+          <DashboardPageHelp />
+        </div>
         <p className="text-gray-500 mt-1 text-xs md:text-sm">
           Танай зарласан ажлын байруудад ирүүлсэн ажил хайгчдын мэдээлэл.
         </p>

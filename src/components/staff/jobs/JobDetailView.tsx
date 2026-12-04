@@ -18,6 +18,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { JobDetail, JobDetailHelpers } from "@/types/job";
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 function formatDate(value: string) {
   const d = new Date(value);
@@ -187,7 +188,10 @@ export default function JobDetailView({
                 <span className="px-2.5 py-0.5 text-xs font-bold bg-emerald-400/15 text-emerald-200 rounded-lg border border-emerald-300/20 inline-flex items-center gap-1"><Check className="w-3 h-3" aria-hidden="true" />Хүсэлт илгээсэн</span>
               )}
             </div>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight break-words">{job.title}</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight break-words min-w-0">{job.title}</h1>
+              <DashboardPageHelp onDark />
+            </div>
             <div className="mt-1.5 flex items-center gap-1.5">
               {companyId ? (
                 <button

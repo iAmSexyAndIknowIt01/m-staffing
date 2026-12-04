@@ -12,6 +12,7 @@ import {
   type NotificationRole,
   type NotificationSettings,
 } from "@/lib/notificationCatalog"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 type SaveState = "idle" | "saving" | "saved" | "error"
 
@@ -107,7 +108,10 @@ export default function SettingsPage({ role }: { role: NotificationRole }) {
     <div className="animate-fade-in space-y-6 sm:space-y-8 p-1">
       <div className="space-y-2">
         <BackLink href="/dashboard" label="Хянах самбар" />
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">Тохиргоо</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight min-w-0">Тохиргоо</h1>
+          <DashboardPageHelp />
+        </div>
         <p className="text-gray-500 text-sm">Бүртгэлийнхээ тохиргоог эндээс удирдана.</p>
       </div>
 
