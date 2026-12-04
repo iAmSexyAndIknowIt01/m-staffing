@@ -70,7 +70,7 @@ export default function StaffContractDetail({ id }: { id: string }) {
       {error && <div className="p-4 rounded-2xl font-bold text-sm bg-rose-50 text-rose-600 border border-rose-100">{error}</div>}
 
       {contract.acknowledged_at ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <div className="flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
           <p>Та энэ гэрээтэй {formatDate(contract.acknowledged_at.slice(0, 10))}-нд танилцсан.</p>
         </div>
