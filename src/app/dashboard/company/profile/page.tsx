@@ -206,6 +206,7 @@ export default function CompanyProfilePage() {
         <CompanyProfileView
           profile={formData}
           jobs={jobs}
+          badgesId="me"
           jobHref={(jobId) => `/dashboard/company/post-job/${jobId}/applicants`}
           actions={
             <button

@@ -1,4 +1,5 @@
 "use client"
+import ProfileBadges from "@/components/badges/ProfileBadges"
 
 import { AlertTriangle, Briefcase, Clock, GraduationCap, Wrench, User, UserRound } from "lucide-react"
 import { useEffect, useState, Suspense, useRef } from "react"
@@ -52,6 +53,7 @@ type ProfileDataType = {
   experience: Experience[]
   education: Education[]
   availability: Availability
+  staffId: string
 }
 
 const initialAvailability = {
@@ -74,7 +76,8 @@ const initialProfileState: ProfileDataType = {
   skills: { technical: [], languages: [] },
   experience: [],
   education: [],
-  availability: initialAvailability
+  availability: initialAvailability,
+  staffId: "",
 }
 
 export default function ApplicantProfilePage() {
@@ -129,6 +132,7 @@ function ApplicantProfileContent() {
             birthDate: result.profile.birth_date || "",
             bio: result.profile.bio || "",
             avatarUrl: result.profile.avatar_url || "",
+            staffId: result.profile.staff_id || "",
             skills: result.profile.skills || { technical: [], languages: [] },
             experience: Array.isArray(result.profile.experience) ? result.profile.experience : [],
             education: Array.isArray(result.profile.education) ? result.profile.education : [],
@@ -233,6 +237,7 @@ function ApplicantProfileContent() {
 
         {/* RIGHT PANEL */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+          <ProfileBadges type="staff" id={profile.staffId} bare />
           <div>
             <label className="text-sm font-bold block mb-2"><UserRound size="1em" className="inline-block shrink-0 align-[-0.125em]" aria-hidden="true" /> Товч танилцуулга (Bio)</label>
             <div className="w-full px-4 py-3 bg-gray-50 rounded-2xl text-sm border border-gray-100 text-gray-700 min-h-20 whitespace-pre-wrap">

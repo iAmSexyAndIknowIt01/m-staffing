@@ -32,6 +32,7 @@ import EmployeeContractForm, { type ContractWithUrls } from "./EmployeeContractF
 import { ContractThumb, ProgressBar, StatusBadge } from "./ContractBits"
 import ExtendContractDialog from "./ExtendContractDialog"
 import { ContractPages, ExtensionHistory, Fact, toImages, useContractViewer } from "./ContractViewer"
+import ContractBadgePanel from "@/components/badges/ContractBadgePanel"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 const BASE = "/dashboard/company/employee-contracts"
@@ -275,6 +276,8 @@ export default function EmployeeContractDetail({ id }: { id: string }) {
         originalEnd={originalEndDate(contract) as string}
         onOpen={viewer.open}
       />
+
+      <ContractBadgePanel endpoint={`/api/company/employee-contracts/${id}/badges`} giver="company" reloadKey={contract.updated_at} />
 
       {viewer.element}
 

@@ -1,4 +1,5 @@
 "use client"
+import ProfileBadges from "@/components/badges/ProfileBadges"
 
 import { AlertTriangle, Briefcase, Clock, GraduationCap, Lock, Pencil, Wrench, User, UserRound } from "lucide-react"
 import { useCallback, useEffect, useState, useRef } from "react"
@@ -446,6 +447,7 @@ export default function StaffProfilePage() {
 
         {/* RIGHT CARD */}
         <div className="lg:col-span-2 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+          <ProfileBadges type="staff" id={staffId} bare />
           {/* BIO */}
           <div>
             <div className="flex items-center justify-between">

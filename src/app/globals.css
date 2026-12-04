@@ -953,3 +953,54 @@ body::-webkit-scrollbar {
 @media (prefers-reduced-motion: reduce) {
   .row-in, .skeleton-shimmer { animation: none; }
 }
+
+/* ===== Профайлын badge нээгдэх animation =====
+   .badge-in — медаль эргэлдэн үсэрч гарна, --d (ms)-ээр дараалуулна;
+   дараа нь медаль дээгүүр гялбаа гүйж, нэр нь доороос тодорно */
+@keyframes badgePop {
+  0% { opacity: 0; transform: translateY(14px) scale(0.3) rotate(-28deg); }
+  55% { opacity: 1; transform: translateY(-4px) scale(1.12) rotate(6deg); }
+  75% { transform: translateY(0) scale(0.96) rotate(-2deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes badgeSheen {
+  from { transform: translateX(-130%) skewX(-20deg); }
+  to { transform: translateX(130%) skewX(-20deg); }
+}
+
+@keyframes badgeLabel {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.badge-in .badge-medal {
+  animation: badgePop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: calc(var(--d, 0) * 1ms);
+}
+
+.badge-in .badge-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 20%, rgb(255 255 255 / 0.75) 50%, transparent 80%);
+  transform: translateX(-130%) skewX(-20deg);
+  animation: badgeSheen 0.8s ease-out both;
+  animation-delay: calc(var(--d, 0) * 1ms + 550ms);
+}
+
+.badge-in .badge-label {
+  animation: badgeLabel 0.45s ease-out both;
+  animation-delay: calc(var(--d, 0) * 1ms + 250ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-in .badge-medal,
+  .badge-in .badge-label,
+  .badge-in .badge-sheen::after {
+    animation: none;
+  }
+  .badge-in .badge-sheen::after {
+    display: none;
+  }
+}

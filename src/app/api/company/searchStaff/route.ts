@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server"
+import { NextResponse, after } from "next/server"
 import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { one } from "@/lib/relation"
@@ -6,6 +6,7 @@ import { selectInChunks } from "@/lib/chunk"
 import { isStaffProfileComplete } from "@/lib/staffProfileCompleteness"
 import { getLatestUnlocks } from "@/lib/staffContactAccess"
 import { calcAge } from "@/lib/birthDate"
+import { awardFirstStepBadge } from "@/lib/systemBadgeServer"
 import type { AvailabilityDay } from "@/types/profile"
 
 const WEEK_DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
@@ -22,6 +23,9 @@ export async function GET(request: Request) {
         { status: 403 }
       )
     }
+
+    // Профайлаа 100% бөглөөд ажилтан хайж эхэлсэнд системээс "Анхны алхам" badge (нэг л удаа)
+    after(() => awardFirstStepBadge({ companyId: userId }))
 
     const { searchParams } = new URL(request.url)
     const nameSearch = searchParams.get("name")?.trim().toLowerCase() || ""

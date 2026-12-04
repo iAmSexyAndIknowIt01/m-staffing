@@ -203,6 +203,7 @@ export default function CompanyProfilePage() {
         <CompanyProfileView
           profile={formData}
           jobs={jobs}
+          badgesId={typeof id === "string" ? id : null}
           jobHref={jobHref}
           actions={isOwner ? (
             <button
