@@ -1,3 +1,5 @@
+"use client"
+
 import {
   BadgeCheck,
   Clock,
@@ -18,8 +20,9 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react"
-import { useId } from "react"
+import { useId, useRef } from "react"
 import { badgeDef, type BadgeSource } from "@/lib/contractBadges"
+import { BadgeTooltipPopover, useBadgeTooltip } from "./BadgeTooltip"
 
 // GitHub-ийн achievement шиг дугуй медаль: badge бүр өөрийн дүрс, өнгөтэй
 // brand: true → дүрсний оронд алтлаг M лого (системийн badge)
@@ -92,7 +95,7 @@ interface Props {
   size?: keyof typeof SIZES
   count?: number
   muted?: boolean
-  // Хулгана аваачихад (эсвэл фокуслахад) badge ямар тохиолдолд өгөгддөгийг харуулах
+  // Хулгана аваачих, утсан дээр дарах, Tab-аар фокуслахад badge ямар тохиолдолд өгөгддөгийг харуулах
   tooltip?: boolean
 }
 
@@ -104,22 +107,20 @@ export default function BadgeMedal({ giver, badge, size = "md", count, muted, to
   const label = def?.label ?? badge
   const who =
     giver === "system" ? "Системээс автоматаар өгдөг" : giver === "company" ? "Ажил олгогч ажилтандаа өгдөг" : "Ажилтан ажил олгогчдоо өгдөг"
+  const anchorRef = useRef<HTMLSpanElement>(null)
+  const tip = useBadgeTooltip(tooltip && !!def, anchorRef)
   return (
     <span
-      className={`badge-medal group/medal relative inline-grid shrink-0 place-items-center outline-none ${s.box} ${muted ? "opacity-40 grayscale" : ""}`}
-      tabIndex={tooltip && def ? 0 : undefined}
+      ref={anchorRef}
+      {...tip.anchorProps}
+      className={`badge-medal relative inline-grid shrink-0 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-orange-400 focus-visible:ring-offset-2 ${tooltip && def ? "cursor-pointer [-webkit-tap-highlight-color:transparent]" : ""} ${s.box} ${muted ? "opacity-40 grayscale" : ""}`}
     >
-      {tooltip && def && (
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 w-56 -translate-x-1/2 translate-y-1 rounded-xl px-3 py-2.5 text-left opacity-0 shadow-xl transition duration-150 group-hover/medal:translate-y-0 group-hover/medal:opacity-100 group-focus-visible/medal:translate-y-0 group-focus-visible/medal:opacity-100"
-          style={{ background: "#0f172a", color: "#fff" }}
-        >
+      {tip.open && def && (
+        <BadgeTooltipPopover anchorRef={anchorRef} id={tip.id}>
           <span className="block text-[13px] font-bold leading-snug">{def.label}</span>
           <span className="mt-0.5 block text-xs font-normal leading-snug" style={{ color: "#cbd5e1" }}>{def.description}</span>
           <span className="mt-1.5 block text-[10px] font-semibold uppercase tracking-wide" style={{ color: look.from }}>{who}</span>
-          <span aria-hidden className="absolute left-1/2 top-full -translate-x-1/2 border-[6px] border-transparent" style={{ borderTopColor: "#0f172a" }} />
-        </span>
+        </BadgeTooltipPopover>
       )}
       <span
         aria-hidden
