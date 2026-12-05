@@ -1,11 +1,13 @@
 "use client"
 
+import ProfileBadges from "@/components/badges/ProfileBadges"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import {
   Briefcase,
   Building2,
   ChevronLeft,
+  ExternalLink,
   ChevronRight,
   Globe,
   Mail,
@@ -16,6 +18,9 @@ import {
 } from "lucide-react"
 import type { CompanyPublicJob } from "@/lib/companyJobs"
 import CompanyCover from "./CompanyCover"
+import CompanyLocationMap from "./CompanyLocationMap"
+import { googleMapsUrl, hasCoords } from "@/lib/osmMap"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export interface CompanyProfileInfo {
   company_name: string
@@ -31,6 +36,10 @@ export interface CompanyProfileInfo {
   logo_url?: string
   // Cover загвар (src/lib/companyCovers.ts)
   cover_style?: string
+  // Хаяг ба газрын зураг дээрх цэг (координат байхгүй бол зөвхөн текст харагдана)
+  address?: string
+  address_lat?: number | null
+  address_lng?: number | null
 }
 
 interface Props {
@@ -40,6 +49,8 @@ interface Props {
   jobHref?: ((jobId: string) => string) | null
   // Толгой хэсгийн баруун талд харуулах товч (жишээ нь "Мэдээлэл засах")
   actions?: ReactNode
+  // Ажилтнуудаас авсан badge харуулах компанийн id ("me" = өөрийн)
+  badgesId?: string | null
 }
 
 const JOB_TYPE_LABELS: Record<string, string> = {
@@ -134,13 +145,14 @@ function JobsPagination({ page, total, onChange }: { page: number; total: number
 const Empty = () => <span className="text-slate-400 font-normal">Мэдээлэл оруулаагүй</span>
 
 // Ажил хайгчид харагдах компанийн албан ёсны профайл (зөвхөн харах)
-export default function CompanyProfileView({ profile, jobs, jobHref, actions }: Props) {
+export default function CompanyProfileView({ profile, jobs, jobHref, actions, badgesId }: Props) {
   const name = profile.company_name || "Компанийн нэр"
   const [jobsPage, setJobsPage] = useState(1)
   const totalJobPages = Math.max(1, Math.ceil(jobs.length / JOBS_PER_PAGE))
   // Жагсаалт өөрчлөгдөж хуудасны тоо багассан ч хоосон хуудас харуулахгүй
   const currentJobsPage = Math.min(jobsPage, totalJobPages)
   const visibleJobs = jobs.slice((currentJobsPage - 1) * JOBS_PER_PAGE, currentJobsPage * JOBS_PER_PAGE)
+  const pinned = hasCoords(profile.address_lat, profile.address_lng)
 
   return (
     <div className="space-y-6">
@@ -160,7 +172,10 @@ export default function CompanyProfileView({ profile, jobs, jobHref, actions }: 
 
             {/* Нэр, товч бар хар зурвасны доор эхэлнэ (лого л зурвас руу давхцана) */}
             <div className="flex-1 min-w-0 sm:mt-16">
-              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight break-words">{name}</h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight break-words min-w-0">{name}</h1>
+                <DashboardPageHelp />
+              </div>
               {profile.tagline && <p className="mt-1 text-sm sm:text-base text-slate-500">{profile.tagline}</p>}
             </div>
 
@@ -271,8 +286,9 @@ export default function CompanyProfileView({ profile, jobs, jobHref, actions }: 
         </div>
 
         {/* БАРУУН: БАЙГУУЛЛАГЫН МЭДЭЭЛЭЛ, ХОЛБОО БАРИХ */}
-        {/* Desktop дээр зүүн талын агуулгыг гүйлгэхэд байгууллагын мэдээлэл, холбоо барих картууд дээрээ тогтоно */}
-        <aside className="space-y-6 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto no-scrollbar">
+        {/* Өндрийг хязгаарлахгүй — хаяг, газрын зураг таслагдахгүй бүтэн харагдана */}
+        <aside className="space-y-6">
+          <ProfileBadges type="company" id={badgesId} />
           <section className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 sm:p-6">
             <h2 className="text-base font-semibold text-slate-900 pb-1">Байгууллагын мэдээлэл</h2>
             <InfoRow icon={<Briefcase className="w-4 h-4" />} label="Үйл ажиллагааны чиглэл">
@@ -308,6 +324,23 @@ export default function CompanyProfileView({ profile, jobs, jobHref, actions }: 
                 <Empty />
               )}
             </InfoRow>
+            <InfoRow icon={<MapPin className="w-4 h-4" />} label="Хаяг">
+              {profile.address || <Empty />}
+            </InfoRow>
+
+            {pinned && (
+              <div className="pt-2 space-y-2">
+                <CompanyLocationMap lat={profile.address_lat as number} lng={profile.address_lng as number} label={name} />
+                <a
+                  href={googleMapsUrl(profile.address_lat as number, profile.address_lng as number)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Google Maps-д нээх
+                </a>
+              </div>
+            )}
 
             {(profile.facebook_url || profile.linkedin_url) && (
               <div className="pt-4 flex flex-wrap gap-2">

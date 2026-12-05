@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, CheckCircle2, Loader2, XCircle } from "lucide-react"
 import Select from "@/components/common/Select"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export default function CompanySupportPage() {
   const [category, setCategory] = useState("system")
@@ -28,8 +29,11 @@ export default function CompanySupportPage() {
 
       if (res.ok && result.success) {
         setStatusMsg({ type: "success", text: result.message })
+        // Амжилттай илгээсний дараа бүх талбарыг анхны төлөвт нь оруулна
+        setCategory("system")
         setTitle("")
         setMessage("")
+        setPhone("")
       } else {
         setStatusMsg({ type: "error", text: result.error || "Алдаа гарлаа." })
       }
@@ -49,7 +53,10 @@ export default function CompanySupportPage() {
         >
           <ArrowLeft className="w-4 h-4" /> Хянах самбар
         </Link>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Тусламж ба дэмжлэг</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 min-w-0">Тусламж ба дэмжлэг</h1>
+          <DashboardPageHelp />
+        </div>
         <p className="text-sm text-gray-500 mt-1">Тулгарсан бэрхшээл, системийн алдаа эсвэл санал хүсэлтээ энд үлдээнэ үү.</p>
       </div>
 

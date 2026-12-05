@@ -5,6 +5,7 @@ import { redirect } from "next/navigation"
 import Link from "next/link"
 import JobApplicantsList from "./JobApplicantsList"
 import BackLink from "@/components/common/BackLink"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 export const dynamic = "force-dynamic"
 
@@ -46,9 +47,12 @@ export default async function JobApplicantsPage({ params }: PageProps) {
             <span>/</span>
             <span className="text-gray-400">Ирсэн хүсэлтүүд</span>
           </div>
-          <h1 className="text-xl md:text-2xl font-extrabold text-gray-900 tracking-tight">
-            {jobTitle}-д ирсэн анкетууд
-          </h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-xl md:text-2xl font-extrabold text-gray-900 tracking-tight min-w-0">
+              {jobTitle}-д ирсэн анкетууд
+            </h1>
+            <DashboardPageHelp />
+          </div>
         </div>
         
         <BackLink href="/dashboard/company/post-job" label="Зарын жагсаалт" className="shrink-0" />

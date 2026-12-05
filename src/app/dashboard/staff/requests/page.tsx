@@ -19,6 +19,7 @@ import EmptyState from "@/components/common/EmptyState"
 import { Progress, STATUS, formatDate, timeAgo, toRequestStatus, type RequestStatus } from "@/components/staff/requests/requestStatus"
 import { CARD_HOVER, ICON_HOVER } from "@/lib/cardMotion"
 import CountUp from "@/components/landing/CountUp"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 // /api/staff/requests-ийн буцаах мөр
 interface ApiRequestRow {
@@ -135,7 +136,10 @@ export default function StaffRequestsPage() {
       {/* ТОЛГОЙ */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Миний хүсэлтүүд</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 min-w-0">Миний хүсэлтүүд</h1>
+            <DashboardPageHelp />
+          </div>
           <p className="text-sm text-gray-500 mt-1">Илгээсэн анкетууд болон тэдгээрийн явц</p>
         </div>
         <Link

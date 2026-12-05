@@ -24,6 +24,9 @@ interface CompanyProfileData {
   linkedin_url?: string
   logo_url?: string
   cover_style?: string
+  address?: string
+  address_lat?: number | null
+  address_lng?: number | null
 }
 
 export default function CompanyProfilePage() {
@@ -48,6 +51,9 @@ export default function CompanyProfilePage() {
     linkedin_url: "",
     logo_url: "",
     cover_style: DEFAULT_COVER,
+    address: "",
+    address_lat: null,
+    address_lng: null,
   })
   
   const [initialData, setInitialData] = useState<CompanyProfileData | null>(null)
@@ -83,6 +89,9 @@ export default function CompanyProfilePage() {
             linkedin_url: result.data.linkedin_url || "",
             logo_url: result.data.logo_url || "",
             cover_style: toCompanyCover(result.data.cover_style),
+            address: result.data.address || "",
+            address_lat: result.data.address_lat ?? null,
+            address_lng: result.data.address_lng ?? null,
           }
           setFormData(profile)
           setInitialData(profile)
@@ -194,6 +203,7 @@ export default function CompanyProfilePage() {
         <CompanyProfileView
           profile={formData}
           jobs={jobs}
+          badgesId={typeof id === "string" ? id : null}
           jobHref={jobHref}
           actions={isOwner ? (
             <button

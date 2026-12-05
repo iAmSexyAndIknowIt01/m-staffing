@@ -9,6 +9,7 @@ import EmptyState from "@/components/common/EmptyState"
 import { CompanyLogo, VerifiedCompanyName } from "@/components/staff/jobs/CompanyIdentity"
 import { getJobCategoryLabel } from "@/lib/jobPost"
 import { CARD_HOVER } from "@/lib/cardMotion"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Job {
   id: string
@@ -112,7 +113,10 @@ export default function RecommendedJobsPage() {
           >
             <ArrowLeft className="w-4 h-4" /> Хянах самбар
           </Link>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Танд санал болгох ажил</h1>
+          <div className="flex items-center gap-1.5">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 min-w-0">Танд санал болгох ажил</h1>
+            <DashboardPageHelp />
+          </div>
           <p className="text-sm text-gray-500 mt-1">
             {jobs.length > 0
               ? `Таны анкет илгээгээгүй ${jobs.length} нээлттэй ажлын байр`

@@ -1,4 +1,5 @@
 "use client"
+import ProfileBadges from "@/components/badges/ProfileBadges"
 
 import {
   AlertTriangle,
@@ -29,6 +30,7 @@ import EducationModal from "@/components/profile/modals/EducationModal"
 import { getErrorMessage } from "@/lib/errors"
 import { getStaffCompleteness } from "@/lib/staffProfileCompleteness"
 import LoadingLayout from "@/components/common/LoadingLayout"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 type Experience = {
   company: string
@@ -484,7 +486,10 @@ export default function StaffProfilePage() {
     <div className="max-w-5xl mx-auto w-full space-y-5 sm:space-y-6 pb-6">
       {/* ТОЛГОЙ */}
       <div className="min-w-0">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Миний профайл</h1>
+        <div className="flex items-center gap-1.5">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 min-w-0">Миний профайл</h1>
+          <DashboardPageHelp />
+        </div>
         <p className="text-sm text-gray-500 mt-1">
           Ажил олгогчдод харагдах таны мэдээлэл. Карт бүрийн «Засах» товчоор тухайн хэсгийг засна.
         </p>
@@ -685,6 +690,7 @@ export default function StaffProfilePage() {
 
         {/* БАРУУН: ДЭЛГЭРЭНГҮЙ */}
         <div className="lg:col-span-2 space-y-5 sm:space-y-6">
+          <ProfileBadges type="staff" id="me" />
           {/* ТАНИЛЦУУЛГА */}
           <Section
             icon={UserRound}

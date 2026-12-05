@@ -151,6 +151,18 @@ describe("parseCompanyProfile", () => {
     expect(parseCompanyProfile({ company_name: "A", facebook_url: "javascript:alert(1)" }).ok).toBe(false)
     expect(parseCompanyProfile({ company_name: "  " }).ok).toBe(false)
   })
+
+  it("хаяг, координатыг хадгална", () => {
+    const result = parseCompanyProfile({ company_name: "A", address: " СБД, 1-р хороо ", address_lat: 47.9184, address_lng: 106.9177 })
+    expect(result).toMatchObject({ ok: true, data: { address: "СБД, 1-р хороо", address_lat: 47.9184, address_lng: 106.9177 } })
+    expect(parseCompanyProfile({ company_name: "A" })).toMatchObject({ ok: true, data: { address: null, address_lat: null, address_lng: null } })
+  })
+
+  it("дутуу эсвэл мужаас гарсан координатыг хүлээж авахгүй", () => {
+    expect(parseCompanyProfile({ company_name: "A", address_lat: 47.9 }).ok).toBe(false)
+    expect(parseCompanyProfile({ company_name: "A", address_lat: 95, address_lng: 106 }).ok).toBe(false)
+    expect(parseCompanyProfile({ company_name: "A", address_lat: "abc", address_lng: 106 }).ok).toBe(false)
+  })
 })
 
 describe("jobPostError", () => {

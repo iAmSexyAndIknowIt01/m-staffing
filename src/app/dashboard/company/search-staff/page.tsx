@@ -8,9 +8,8 @@ import LoadingLayout from "@/components/common/LoadingLayout"
 import EmptyState from "@/components/common/EmptyState"
 import Select from "@/components/common/Select"
 import Pagination from "@/components/staff/jobs/Pagination"
-import PageHelp from "@/components/common/PageHelp"
 import { formatRemaining } from "@/lib/staffContact"
-import { TOKEN_COSTS, formatTokens } from "@/lib/planCatalog"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 interface Staff {
   id: string
@@ -265,17 +264,6 @@ function StaffRow({ staff, backQuery, now }: { staff: Staff; backQuery: string; 
   )
 }
 
-// Гарчгийн хажуугийн «?» товчны заавар
-const SEARCH_STAFF_HELP: React.ReactNode[] = [
-  <>Энд зөвхөн профайлаа <b className="font-semibold text-gray-800">100% бөглөж</b>, ажил олгогчдод харуулахыг зөвшөөрсөн ажилтнууд харагдана.</>,
-  <>Ажилтныг <b className="font-semibold text-gray-800">нэрээр</b> хайна. Ур чадвар, албан тушаал, мэргэжил, хүйс, туршлага, ажиллах өдөр, цагаар нарийвчлахдаа <b className="font-semibold text-gray-800">«Шүүлтүүр»</b> товчийг дарна.</>,
-  <>Ажиллах өдөр, цагийг хамт сонговол тухайн өдөр тэр цагт ажиллах боломжтой хүмүүс гарна. Ногоон өдрүүд нь ажилтны ажиллах боломжтой өдрүүд.</>,
-  <>Ажилтан дээр дарж туршлага, боловсрол, бүх ур чадвар зэрэг бүтэн профайлыг нь харна.</>,
-  <>Утас, имэйл нууцлагдсан байна. Профайл дээрх <b className="font-semibold text-gray-800">«Ажиллах хүсэлт илгээх»</b> товчийг дарахад <b className="font-semibold text-gray-800">{formatTokens(TOKEN_COSTS.contact_unlock)} хасагдаж</b>, утас, имэйлийг 10 цагийн турш харна.</>,
-  <>Хүсэлт илгээсэн ажилтны нэрийн хажууд <b className="font-semibold text-gray-800">«Хүсэлт илгээсэн»</b> тэмдэг, утас, имэйл харагдах үлдсэн хугацаа гарна. «Шүүлтүүр» дотроос зөвхөн хүсэлт илгээсэн ажилтнуудаа харж болно.</>,
-  <>Хайх, профайл үзэхэд токен хасагдахгүй. Танай зарт анкет илгээсэн ажилтны утас, имэйл үнэгүй харагдана.</>,
-]
-
 // Ажиллах цагийн сонголт (06:00–22:00); API "HH:MM" хэлбэрээр хүлээж авна
 const HOURS = Array.from({ length: 17 }, (_, i) => `${String(i + 6).padStart(2, "0")}:00`)
 
@@ -471,12 +459,11 @@ export default function SearchStaffPage() {
   return (
     <div className="max-w-6xl mx-auto w-full">
       
-      {/* relative z-30: dashIn хөдөлгөөн хэсэг бүрийг тусдаа давхарга болгодог тул «?» цонх доорх хайлт, жагсаалтын дээр гарахын тулд */}
       <div className="relative z-30 flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
           <div className="flex items-center gap-1.5">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900">Ажилтан хайх</h1>
-            <PageHelp title="Ажилтан хайх хуудас" items={SEARCH_STAFF_HELP} />
+            <DashboardPageHelp />
           </div>
           <p className="text-sm text-gray-500 mt-1">Танай байгууллагад хэрэгцээтэй чадварлаг мэргэжилтнүүдийн жагсаалт.</p>
         </div>

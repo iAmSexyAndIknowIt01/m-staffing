@@ -8,6 +8,7 @@ export interface CompletenessInput {
   company_size?: string | null
   phone?: string | null
   website?: string | null
+  address?: string | null
 }
 
 const CHECKS: { key: keyof CompletenessInput; label: string }[] = [
@@ -18,6 +19,7 @@ const CHECKS: { key: keyof CompletenessInput; label: string }[] = [
   { key: "company_size", label: "Ажилтны тоо" },
   { key: "phone", label: "Утасны дугаар" },
   { key: "website", label: "Цахим хуудас" },
+  { key: "address", label: "Хаяг" },
 ]
 
 export function getProfileCompleteness(profile: CompletenessInput) {

@@ -6,6 +6,7 @@ import { CalendarPlus, ChevronRight, FileText, RotateCcw, Send, type LucideIcon 
 import { INVOICE_STATUS, type InvoiceRow } from "@/components/company/billing/BillingModals"
 import CountUp from "@/components/landing/CountUp"
 import { PLANS, TOKEN_ACTION_LABELS, isPlanType, type TokenAction } from "@/lib/planCatalog"
+import DashboardPageHelp from "@/components/common/DashboardPageHelp"
 
 // Billing хуудас болон дэлгэрэнгүй хуудсуудад нийтлэг хүснэгт, толгой, skeleton
 
@@ -89,7 +90,10 @@ export function HistoryHero({
             <Icon className="w-6 h-6" />
           </span>
           <div className="min-w-0">
-            <h1 className="dash-in text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ "--d": 120 } as CSSProperties}>{title}</h1>
+            <div className="flex items-center gap-1.5">
+              <h1 className="dash-in text-2xl sm:text-3xl font-extrabold tracking-tight min-w-0" style={{ "--d": 120 } as CSSProperties}>{title}</h1>
+              <DashboardPageHelp onDark />
+            </div>
             <p className="dash-in mt-1 text-sm text-slate-300" style={{ "--d": 200 } as CSSProperties}>{description}</p>
           </div>
         </div>
