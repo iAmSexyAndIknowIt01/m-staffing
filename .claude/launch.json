@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "next-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000
+    },
+    {
+      "name": "active-intec",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "../active-intec", "run", "dev"],
+      "port": 3100
+    },
+    {
+      "name": "active-intec-prod",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "../active-intec", "run", "start", "--", "--port", "3101"],
+      "port": 3101
+    }
+  ]
+}

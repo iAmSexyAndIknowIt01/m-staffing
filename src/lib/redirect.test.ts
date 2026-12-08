@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { loginPathFor, safeNextPath } from "./redirect"
+import { loginPathFor, loginRoleFor, safeNextPath } from "./redirect"
 
 describe("safeNextPath", () => {
   it("dashboard, admin доторх замыг зөвшөөрнө", () => {
@@ -23,5 +23,17 @@ describe("loginPathFor", () => {
   it("үндсэн самбар эсвэл хүчингүй замд next нэмэхгүй", () => {
     expect(loginPathFor("/dashboard")).toBe("/login")
     expect(loginPathFor("//evil.com")).toBe("/login")
+  })
+})
+
+describe("loginRoleFor", () => {
+  it("ажил олгогчийн хэсэг рүү буцах бол ажил олгогчоор нээнэ", () => {
+    expect(loginRoleFor("/dashboard/company/search-staff")).toBe("company")
+    expect(loginRoleFor("/dashboard/company?x=1")).toBe("company")
+  })
+  it("бусад бүх тохиолдолд ажилтнаар нээнэ", () => {
+    for (const next of [null, "", "/dashboard", "/dashboard/staff/jobs", "/dashboard/companyx", "//evil.com/dashboard/company"]) {
+      expect(loginRoleFor(next)).toBe("staff")
+    }
   })
 })

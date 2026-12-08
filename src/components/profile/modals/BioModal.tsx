@@ -29,7 +29,7 @@ function BioModalContent({
 
         <div className="p-6 border-b border-gray-100 flex justify-between items-center">
           <h2 className="text-xl font-bold flex items-center gap-2 text-gray-800">
-            <UserRound size="1em" className="inline-block shrink-0 align-[-0.125em]" aria-hidden="true" /> Bio засах
+            <UserRound size="1em" className="inline-block shrink-0 align-[-0.125em]" aria-hidden="true" /> Танилцуулга засах
           </h2>
           <button 
             onClick={onClose}

@@ -14,3 +14,10 @@ export function loginPathFor(nextPath: string): string {
   const safe = safeNextPath(nextPath)
   return safe && safe !== "/dashboard" ? `/login?next=${encodeURIComponent(safe)}` : "/login"
 }
+
+export type LoginRole = "staff" | "company"
+
+// Нэвтрэх хуудсыг аль талаар нь нээх: буцах хаяг нь ажил олгогчийн хэсэг бол "company"
+export function loginRoleFor(next: string | null | undefined): LoginRole {
+  return /^\/dashboard\/company(\/|\?|#|$)/.test(safeNextPath(next) ?? "") ? "company" : "staff"
+}
