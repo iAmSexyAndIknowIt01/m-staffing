@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/session"
+import { SESSION_COOKIE, loadMemberAccess, verifySessionToken, type Session } from "@/lib/session"
+import { apiRequirement, pageRequirement, satisfies } from "@/lib/teamPermissions"
 import { CONTRACTS_ENABLED } from "@/lib/features"
 import { loginPathFor } from "@/lib/redirect"
 
@@ -8,10 +9,36 @@ import { foreignRoleSection } from "@/lib/rolePaths"
 
 const CONTRACT_PATH = /^\/dashboard\/(company|staff)\/contracts(\/|$)/
 
+// Компанийн багийн гишүүний эрхийг DB-ээс (хүсэлт бүрт) шалгана.
+// Гишүүнчлэл идэвхгүй бол false — session-ийг getSession() мөн хүчингүй гэж үзнэ.
+async function memberAllowed(session: Session, check: (perms: Parameters<typeof satisfies>[1]) => boolean) {
+  try {
+    const access = await loadMemberAccess(session.userId, session.memberId!)
+    return access ? check(access.permissions) : false
+  } catch (err) {
+    console.error("TEAM_PERMISSION_CHECK_ERROR:", err)
+    return false
+  }
+}
+
+const FORBIDDEN_MESSAGE = "Танд энэ үйлдлийг хийх эрх олгогдоогүй байна. Компанийн эзэнд хандана уу."
+
 // Нэвтрээгүй хэрэглэгчийг dashboard, admin хуудас руу оруулахгүй.
 // Эрхийн нарийн шалгалтыг API болон layout тус бүр өөрөө хийнэ.
+// Компанийн багийн гишүүний модуль тус бүрийн (харах/засах/үүсгэх) эрхийг энд төвлөрүүлж шалгана.
 export async function proxy(request: NextRequest) {
   const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)
+  const { pathname } = request.nextUrl
+
+  // API: нэвтрэлт, role-ийг route өөрөө шалгана. Энд зөвхөн багийн гишүүний эрхийг хязгаарлана.
+  if (pathname.startsWith("/api/")) {
+    if (!session?.memberId) return NextResponse.next()
+    const requirement = apiRequirement(pathname, request.method)
+    const allowed = await memberAllowed(session, (perms) => satisfies(requirement, perms))
+    return allowed
+      ? NextResponse.next()
+      : NextResponse.json({ error: FORBIDDEN_MESSAGE, message: FORBIDDEN_MESSAGE }, { status: 403 })
+  }
 
   // Нүүр хуудас: нэвтэрсэн хэрэглэгчийг өөрийн самбар руу шууд шилжүүлнэ
   // (/dashboard нь ажил олгогчид компанийн, ажил хайгчид ажил хайгчийн самбарыг харуулна).
@@ -41,6 +68,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
+  // Багийн гишүүн эрхгүй хэсэгт орвол самбар руу шилжүүлж мэдэгдэл харуулна
+  if (session.memberId && pathname.startsWith("/dashboard/company/")) {
+    const requirement = pageRequirement(pathname)
+    if (requirement.kind !== "any" && !(await memberAllowed(session, (perms) => satisfies(requirement, perms)))) {
+      const url = new URL("/dashboard", request.url)
+      url.searchParams.set("notice", "no-permission")
+      return NextResponse.redirect(url)
+    }
+  }
+
   // Гэрээний функц түр нуугдсан үед хуудсанд шууд хандахыг хаана.
   if (!CONTRACTS_ENABLED && CONTRACT_PATH.test(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL("/dashboard", request.url))
@@ -50,5 +87,15 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/dashboard/:path*", "/admin/:path*"],
+  matcher: [
+    "/",
+    "/dashboard/:path*",
+    "/admin/:path*",
+    // Багийн гишүүний эрх шалгах API-ууд
+    "/api/company/:path*",
+    "/api/jobs/:path*",
+    "/api/jobs",
+    "/api/upload",
+    "/api/settings/:path*",
+  ],
 }

@@ -32,6 +32,7 @@ import {
 import { EXPIRY_WARNING_DAYS, LOT_SOURCE_LABELS, daysUntilExpiry, isLotActive, type TokenLot } from "@/lib/tokenLots"
 import { CARD_HOVER } from "@/lib/cardMotion"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 // Billing хуудсанд харуулах сүүлийн мөрийн тоо (бүгдийг дэлгэрэнгүй хуудсаас)
 const PREVIEW_ROWS = 10
@@ -84,6 +85,8 @@ function lotDateLabel(lot: TokenLot) {
 type HistoryTab = "usage" | "invoices"
 
 export default function BillingPage() {
+  // Багийн гишүүн «Төлбөр, багц · шинээр үүсгэх» эрхгүй бол худалдан авах товч харагдахгүй
+  const canBuy = useCompanyAccess().can("billing", "create")
   const [sub, setSub] = useState<SubscriptionInfo | null>(null)
   const [lots, setLots] = useState<TokenLot[]>([])
   const [invoices, setInvoices] = useState<InvoiceRow[]>([])
@@ -350,14 +353,14 @@ export default function BillingPage() {
                   </div>
                 </dl>
 
-                <button
+                {canBuy && <button
                   onClick={() => setPurchasePlan({ id: plan.id, name: plan.name, tokens: plan.tokens, price: plan.price })}
                   className={`mt-6 w-full h-12 rounded-xl font-semibold text-sm transition active:scale-[0.98] ${
                     popular ? "bg-orange-600 text-white hover:bg-orange-700 shadow-md shadow-orange-600/20" : "bg-slate-900 text-white hover:bg-slate-800"
                   }`}
                 >
                   Худалдаж авах
-                </button>
+                </button>}
               </div>
             )
           })}

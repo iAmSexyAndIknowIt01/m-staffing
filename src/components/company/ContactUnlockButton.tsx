@@ -6,6 +6,7 @@ import { CheckCircle2, Clock, Loader2, Send } from "lucide-react"
 import { showAlert, showConfirm } from "@/components/common/AppDialog"
 import { CONTACT_UNLOCK_HOURS, formatRemaining } from "@/lib/staffContact"
 import { TOKEN_COSTS, formatTokens } from "@/lib/planCatalog"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 const COST = TOKEN_COSTS.contact_unlock
 
@@ -29,6 +30,8 @@ export default function ContactUnlockButton({ staffId, staffName, access, onUnlo
   const [remaining, setRemaining] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  // Багийн гишүүн «Ажилтан хайх · шинээр үүсгэх» эрхгүй бол хүсэлт илгээх боломжгүй
+  const canCreate = useCompanyAccess().can("staffSearch", "create")
 
   // Үлдсэн M токен (товчны доор харуулна)
   useEffect(() => {
@@ -122,6 +125,14 @@ export default function ContactUnlockButton({ staffId, staffName, access, onUnlo
           <Clock className="w-3.5 h-3.5" /> Холбоо барих мэдээлэл {formatRemaining(access.expiresAt, now)} харагдана
         </p>
       </div>
+    )
+  }
+
+  if (!canCreate) {
+    return (
+      <p className="max-w-64 text-xs text-gray-500 sm:text-right">
+        Ажиллах хүсэлт илгээх эрх танд олгогдоогүй байна. Компанийн эзэнд хандана уу.
+      </p>
     )
   }
 

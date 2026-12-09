@@ -32,6 +32,8 @@ import { delay } from "./dashMotion"
 import StatCard, { ARROW_HOVER, CARD_HOVER, ICON_HOVER } from "./DashStatCard"
 import LoadingLayout from "@/components/common/LoadingLayout"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
+import { navAllowed } from "@/lib/teamPermissions"
 
 interface TipData {
   id: number
@@ -107,6 +109,8 @@ export default function CompanyView() {
   // M токен системийн танилцуулга — нэг удаа автоматаар гарна
   const [showTokenIntro, setShowTokenIntro] = useState(false)
   const [checkingApproval, setCheckingApproval] = useState(false)
+  // Багийн гишүүнд эрхгүй үйлдлийг харуулахгүй
+  const access = useCompanyAccess()
   const [now] = useState(() => new Date())
 
   const isFetched = useRef(false)
@@ -182,7 +186,7 @@ export default function CompanyView() {
   const currentTip = tips[activeTipIndex]
   const newApplicantsTotal = activeJobs.reduce((sum, job) => sum + (job.newApplicants || 0), 0)
 
-  const addJobButton = isLimitReached ? (
+  const addJobButton = !access.can("jobs", "create") ? null : isLimitReached ? (
     <button
       type="button"
       onClick={() =>
@@ -229,12 +233,12 @@ export default function CompanyView() {
           </p>
         </div>
         <div style={delay(440)} className="dash-in relative z-1">
-          <FoalLean>{addJobButton}</FoalLean>
+          {addJobButton && <FoalLean>{addJobButton}</FoalLean>}
         </div>
       </section>
 
       {/* ЛИМИТ ДҮҮРСЭН АНХААРУУЛГА */}
-      {isLimitReached && (
+      {isLimitReached && access.can("billing", "create") && (
         <section style={delay(240)} className={`dash-in bg-amber-50 border border-amber-200 rounded-3xl p-5 hover:shadow-amber-500/10 ${CARD_HOVER} flex flex-col sm:flex-row sm:items-center gap-4`}>
           <div className="flex-1">
             <h2 className="font-semibold text-amber-900">{isExpired ? "Багцын хугацаа дууссан" : "M токен хүрэлцэхгүй байна"}</h2>
@@ -425,19 +429,19 @@ export default function CompanyView() {
               )}
             </div>
 
-            <Link
+            {access.can("billing", "view") && <Link
               href="/dashboard/company/billing"
               className="mt-5 w-full inline-flex items-center justify-center gap-2 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition"
             >
               <CreditCard className="w-4 h-4" /> Багц, төлбөр
-            </Link>
+            </Link>}
           </section>
 
           {/* ШУУД ХОЛБООС */}
           <section style={delay(640)} className={`dash-in bg-white border border-gray-100 rounded-3xl shadow-sm p-2 hover:border-orange-100 ${CARD_HOVER}`}>
             <h2 className="px-3 pt-3 pb-2 text-sm font-semibold text-gray-900">Шууд холбоос</h2>
             <ul>
-              {QUICK_LINKS.map(({ href, label, icon: Icon }, i) => (
+              {QUICK_LINKS.filter(({ href }) => navAllowed(href, access.permissions)).map(({ href, label, icon: Icon }, i) => (
                 <li key={href} style={delay(700 + i * 60)} className="dash-in">
                   <Link href={href} className="group flex items-center gap-3 px-3 py-3 rounded-2xl hover:bg-gray-50 transition">
                     <span className={`w-9 h-9 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center ${ICON_HOVER}`}>

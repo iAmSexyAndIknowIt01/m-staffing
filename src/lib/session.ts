@@ -1,6 +1,7 @@
 import { cache } from "react"
 import { cookies } from "next/headers"
 import type { UserRole } from "@/types/auth"
+import { normalizePermissions, type TeamPermissions } from "@/lib/teamPermissions"
 
 // Гарын үсэгтэй (HMAC-SHA256) session cookie.
 // Cookie-г клиент талаас өөрчилбөл гарын үсэг таарахгүй тул хүчингүй болно.
@@ -10,13 +11,42 @@ export const SESSION_COOKIE = "session"
 export const SESSION_MAX_AGE = 60 * 60 * 24 * 7 // 7 хоног
 
 export interface Session {
+  // Компанийн багийн гишүүн бол энэ нь компанийн (эзний) ID — бүх API компанийн нэрийн өмнөөс ажиллана
   userId: string
+  // Багийн гишүүний өөрийн auth ID (эзэн бол байхгүй)
+  memberId?: string
   role: UserRole
   email: string
   isAdmin: boolean
   jti?: string // token-ий давтагдашгүй ID (гарах үед тухайн token-ийг хүчингүй болгоно) — хуучин cookie-д байхгүй
   iat?: number // unix seconds — хуучин cookie-д байхгүй байж болно
   exp: number // unix seconds
+}
+
+// getSession()-ийн буцаах утга: багийн гишүүний эрхийг DB-ээс (хүсэлт бүрт шинээр) ачаална.
+// Эрхийг cookie-д хадгалахгүй — эзэн өөрчилсөн даруйд хүчинтэй болно.
+export interface ActiveSession extends Session {
+  // null — компанийн эзэн эсвэл ажил хайгч (бүх эрхтэй)
+  permissions: TeamPermissions | null
+  memberName?: string | null
+}
+
+// Багийн гишүүний идэвхтэй гишүүнчлэлийг шалгаж эрхийг нь буцаана (идэвхгүй бол null)
+export async function loadMemberAccess(
+  companyId: string,
+  memberId: string
+): Promise<{ permissions: TeamPermissions; fullName: string | null } | null> {
+  const { supabase } = await import("@/lib/supabase")
+  const { data, error } = await supabase
+    .from("mt_company_member")
+    .select("permissions, full_name")
+    .eq("company_id", companyId)
+    .eq("user_id", memberId)
+    .eq("status", "active")
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  return { permissions: normalizePermissions(data.permissions), fullName: data.full_name ?? null }
 }
 
 const encoder = new TextEncoder()
@@ -105,7 +135,7 @@ function logRevocationErrorOnce(table: string, error: unknown) {
   console.error(`SESSION_REVOCATION_CHECK_ERROR (${table} migration ажилласан эсэхийг шалгана уу):`, error)
 }
 
-async function isSessionStillValid(session: Session): Promise<boolean> {
+async function isSessionStillValid(session: Session): Promise<ActiveSession | null> {
   // proxy.ts энэ модулийг импортлодог тул supabase-г зөвхөн хэрэгтэй үед ачаална
   const { supabase } = await import("@/lib/supabase")
 
@@ -116,7 +146,8 @@ async function isSessionStillValid(session: Session): Promise<boolean> {
     supabase
       .from("auth_session_revocations")
       .select("revoked_before")
-      .eq("user_id", session.userId)
+      // багийн гишүүнийг өөрийнх нь (эзнийх биш) нууц үг солилтоор хүчингүй болгоно
+      .eq("user_id", session.memberId ?? session.userId)
       .maybeSingle(),
     session.jti
       ? supabase.from("auth_revoked_sessions").select("jti").eq("jti", session.jti).maybeSingle()
@@ -126,27 +157,33 @@ async function isSessionStillValid(session: Session): Promise<boolean> {
       : supabase.from(accountTable).select("id").eq("id", session.userId).maybeSingle(),
   ])
 
-  if (session.isAdmin && !isAdminEmail(session.email)) return false
+  if (session.isAdmin && !isAdminEmail(session.email)) return null
 
   if (account.error) throw account.error
-  if (!account.data) return false
+  if (!account.data) return null
 
   if (tokenRevocation.error) {
     logRevocationErrorOnce("auth_revoked_sessions", tokenRevocation.error)
   } else if (tokenRevocation.data) {
-    return false
+    return null
   }
 
   if (revocation.error) {
     logRevocationErrorOnce("auth_session_revocations", revocation.error)
-    return true
-  }
-  if (revocation.data) {
+  } else if (revocation.data) {
     const revokedBefore = Math.floor(new Date(revocation.data.revoked_before).getTime() / 1000)
-    if (issuedAt < revokedBefore) return false
+    if (issuedAt < revokedBefore) return null
   }
 
-  return true
+  // Багийн гишүүн: эзэн хассан / идэвхгүй болгосон бол session шууд хүчингүй
+  if (session.memberId) {
+    if (session.role !== "company") return null
+    const access = await loadMemberAccess(session.userId, session.memberId)
+    if (!access) return null
+    return { ...session, permissions: access.permissions, memberName: access.fullName }
+  }
+
+  return { ...session, permissions: null }
 }
 
 // Гарах үед: cookie устгахаас гадна token-ийг сервер талд хүчингүй болгоно.
@@ -171,13 +208,13 @@ export async function revokeSessionToken(token: string | undefined | null) {
 
 // Server Component / Route Handler дотроос одоогийн хэрэглэгчийг авах.
 // cache() — нэг render дотор олон дуудагдсан ч DB-г нэг л удаа шалгана.
-export const getSession = cache(async (): Promise<Session | null> => {
+export const getSession = cache(async (): Promise<ActiveSession | null> => {
   const cookieStore = await cookies()
   const session = await verifySessionToken(cookieStore.get(SESSION_COOKIE)?.value)
   if (!session) return null
 
   try {
-    return (await isSessionStillValid(session)) ? session : null
+    return await isSessionStillValid(session)
   } catch (err) {
     console.error("SESSION_VALIDATION_ERROR:", err)
     return null

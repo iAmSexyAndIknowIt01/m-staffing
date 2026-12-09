@@ -35,6 +35,9 @@ export default async function DashboardLayout({
         <DashboardShell
           userId={session.userId}
           userRole={session.role}
+          permissions={session.permissions}
+          memberName={session.memberName ?? null}
+          email={session.memberId ? session.email : null}
           onLogout={handleLogout}
         >
           {children}

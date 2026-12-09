@@ -34,6 +34,7 @@ import ExtendContractDialog from "./ExtendContractDialog"
 import { ContractPages, ExtensionHistory, Fact, toImages, useContractViewer } from "./ContractViewer"
 import ContractBadgePanel from "@/components/badges/ContractBadgePanel"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 const BASE = "/dashboard/company/employee-contracts"
 
@@ -71,6 +72,8 @@ export default function EmployeeContractDetail({ id }: { id: string }) {
   const [message, setMessage] = useState<string | null>(null)
   const viewer = useContractViewer()
   const [extending, setExtending] = useState(false)
+  // Багийн гишүүн «Гэрээ · засах» эрхгүй бол засах, сунгах, устгах товч харагдахгүй
+  const canEdit = useCompanyAccess().can("employeeContracts", "edit")
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -161,9 +164,9 @@ export default function EmployeeContractDetail({ id }: { id: string }) {
               ? <>Энэ гэрээ <span className="font-semibold">{formatDate(contract.end_date as string)}</span>-нд дууссан. Ажилтан үргэлжлүүлэн ажиллах бол гэрээг сунгана уу.</>
               : <>Энэ гэрээ <span className="font-semibold">{formatDate(contract.end_date as string)}</span>-нд дуусна ({progressLabel(contract).toLowerCase()}). Сунгах эсэхээ шийдээрэй.</>}
           </p>
-          <button type="button" onClick={() => { setMessage(null); setExtending(true) }} className="self-start sm:self-auto shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 border border-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition">
+          {canEdit && <button type="button" onClick={() => { setMessage(null); setExtending(true) }} className="self-start sm:self-auto shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-amber-700 border border-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition">
             Сунгах
-          </button>
+          </button>}
         </div>
       )}
 
@@ -182,7 +185,7 @@ export default function EmployeeContractDetail({ id }: { id: string }) {
               {GENDER_LABELS[contract.gender]} · {ageOn(contract.birth_date)} настай
             </p>
           </div>
-          <div className="flex gap-2 shrink-0">
+          {canEdit && <div className="flex gap-2 shrink-0">
             {canExtend && (
               <button
                 type="button"
@@ -210,7 +213,7 @@ export default function EmployeeContractDetail({ id }: { id: string }) {
             >
               <Trash2 className="w-4 h-4" /> <span className="hidden sm:inline">Устгах</span>
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="border-t border-slate-100 bg-slate-50/70 dark:bg-white/5 px-5 sm:px-8 py-4">
