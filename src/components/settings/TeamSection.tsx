@@ -5,7 +5,11 @@ import { createPortal } from "react-dom"
 import {
   AlertCircle,
   Check,
+  Copy,
+  KeyRound,
   Loader2,
+  MailCheck,
+  MailWarning,
   MoreHorizontal,
   PauseCircle,
   PlayCircle,
@@ -28,16 +32,27 @@ export interface TeamMember {
   fullName: string | null
   permissions: TeamPermissions
   status: MemberStatus
+  // Түр нууц үгээр нэвтэрч өөрийн нууц үгээ тохируулаагүй
+  pendingPassword: boolean
   inviteExpired: boolean
   invitedAt: string
   joinedAt: string | null
 }
 
 function statusBadge(m: TeamMember) {
-  if (m.status === "active") return { label: "Идэвхтэй", cls: "bg-emerald-50 text-emerald-700 border-emerald-100" }
   if (m.status === "disabled") return { label: "Түр хаасан", cls: "bg-slate-100 text-slate-600 border-slate-200" }
-  if (m.inviteExpired) return { label: "Урилгын хугацаа дууссан", cls: "bg-rose-50 text-rose-700 border-rose-100" }
-  return { label: "Урилга илгээсэн", cls: "bg-amber-50 text-amber-700 border-amber-100" }
+  if (m.inviteExpired) return { label: "Түр нууц үгийн хугацаа дууссан", cls: "bg-rose-50 text-rose-700 border-rose-100" }
+  if (m.status === "active" && m.pendingPassword) return { label: "Нууц үгээ тохируулаагүй", cls: "bg-amber-50 text-amber-700 border-amber-100" }
+  if (m.status === "active") return { label: "Идэвхтэй", cls: "bg-emerald-50 text-emerald-700 border-emerald-100" }
+  return { label: "Нэвтэрч ороогүй", cls: "bg-amber-50 text-amber-700 border-amber-100" }
+}
+
+// Урилга / дахин илгээсний үр дүн: түр нууц үгийг эзэнд нэг л удаа харуулна
+export interface InviteResult {
+  email: string
+  tempPassword: string | null
+  loginUrl: string | null
+  emailSent: boolean
 }
 
 // Гишүүний эрхийг товч chip-ээр: «Ажлын зар · Х З Ү»
@@ -73,21 +88,6 @@ async function copyText(text: string) {
   }
 }
 
-// Урилгын холбоосыг харуулж хуулах боломж (имэйл очоогүй үед гараар дамжуулна)
-async function announceInvite(email: string, url: string | null, emailSent: boolean) {
-  const base = emailSent
-    ? `${email} хаяг руу урилга илгээлээ. Гишүүн имэйл дэх холбоосоор орж нууц үгээ үүсгээд «Ажил олгогч» хэсгээс нэвтэрнэ.`
-    : `Урилга үүссэн ч имэйл илгээхэд алдаа гарлаа.`
-  if (url && (await copyText(url))) {
-    await showAlert(`${base}\n\nУрилгын холбоосыг хуулж авлаа — шаардлагатай бол гишүүндээ шууд дамжуулж болно (7 хоног хүчинтэй).`, {
-      title: "Урилга бэлэн",
-      tone: emailSent ? "success" : "warning",
-    })
-  } else {
-    await showAlert(url ? `${base}\n\nУрилгын холбоос: ${url}` : base, { title: "Урилга бэлэн", tone: emailSent ? "success" : "warning" })
-  }
-}
-
 export default function TeamSection() {
   const [members, setMembers] = useState<TeamMember[]>([])
   const [max, setMax] = useState(20)
@@ -96,6 +96,7 @@ export default function TeamSection() {
   const [dialog, setDialog] = useState<{ mode: "invite" } | { mode: "edit"; member: TeamMember } | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [menuId, setMenuId] = useState<string | null>(null)
+  const [inviteResult, setInviteResult] = useState<InviteResult | null>(null)
 
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -148,7 +149,7 @@ export default function TeamSection() {
     const result = await request(m.id, { method: "POST" })
     if (!result) return
     replace(result.member)
-    await announceInvite(m.email, result.inviteUrl, result.emailSent)
+    setInviteResult({ email: m.email, tempPassword: result.tempPassword, loginUrl: result.loginUrl, emailSent: result.emailSent })
   }
 
   const setStatus = async (m: TeamMember, status: "active" | "disabled") => {
@@ -172,8 +173,8 @@ export default function TeamSection() {
   const remove = async (m: TeamMember) => {
     const ok = await showConfirm(
       m.status === "invited"
-        ? "Урилгын холбоос хүчингүй болно."
-        : "Гишүүн компанийн мэдээлэлд хандах эрхээ шууд алдана. Түүний хувийн нэвтрэх бүртгэл устахгүй.",
+        ? "Илгээсэн нэг удаагийн нууц үг хүчингүй болно."
+        : "Гишүүн компанийн мэдээлэлд хандах эрхээ шууд алдана.",
       {
         title: m.status === "invited" ? "Урилгыг цуцлах уу?" : "Гишүүнийг багаас хасах уу?",
         confirmLabel: m.status === "invited" ? "Цуцлах" : "Хасах",
@@ -196,8 +197,8 @@ export default function TeamSection() {
           <div className="min-w-0">
             <h2 id="team-title" className="font-semibold text-gray-900">Багийн гишүүд</h2>
             <p className="text-sm text-gray-500">
-              Хамт ажиллагсдаа урьж, модуль тус бүр дээр харах, засах, шинээр үүсгэх эрх олгоно. Гишүүн өөрийн имэйл, нууц
-              үгээр нэвтэрнэ.
+              Хамт ажиллагсдаа урьж, модуль тус бүр дээр харах, засах, шинээр үүсгэх эрх олгоно. Гишүүнд нэг удаагийн нууц үг
+              имэйлээр очих бөгөөд анх нэвтрэхдээ өөрийн нууц үгээ тохируулна.
             </p>
           </div>
         </div>
@@ -276,8 +277,11 @@ export default function TeamSection() {
                     </button>
                     {menuId === m.id && (
                       <div role="menu" className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg animate-in fade-in zoom-in-95">
-                        {m.status === "invited" && (
-                          <MenuItem icon={Send} label="Урилга дахин илгээх" onClick={() => resend(m)} />
+                        {m.pendingPassword && m.status !== "disabled" && (
+                          <MenuItem icon={KeyRound} label="Шинэ түр нууц үг илгээх" onClick={() => resend(m)} />
+                        )}
+                        {m.status === "invited" && !m.pendingPassword && (
+                          <MenuItem icon={Send} label="Нэвтрэх заавар дахин илгээх" onClick={() => resend(m)} />
                         )}
                         {m.status === "active" && (
                           <MenuItem icon={PauseCircle} label="Түр хаах" onClick={() => setStatus(m, "disabled")} />
@@ -311,17 +315,19 @@ export default function TeamSection() {
         <MemberDialog
           member={dialog.mode === "edit" ? dialog.member : null}
           onClose={() => setDialog(null)}
-          onSaved={async (member, invite) => {
+          onSaved={(member, invite) => {
             setDialog(null)
             if (invite) {
               setMembers((list) => [...list, member])
-              await announceInvite(member.email, invite.inviteUrl, invite.emailSent)
+              setInviteResult(invite)
             } else {
               replace(member)
             }
           }}
         />
       )}
+
+      {inviteResult && <InviteResultDialog result={inviteResult} onClose={() => setInviteResult(null)} />}
     </section>
   )
 }
@@ -358,7 +364,7 @@ function MemberDialog({
 }: {
   member: TeamMember | null
   onClose: () => void
-  onSaved: (member: TeamMember, invite?: { inviteUrl: string | null; emailSent: boolean }) => void
+  onSaved: (member: TeamMember, invite?: InviteResult) => void
 }) {
   const [email, setEmail] = useState(member?.email ?? "")
   const [fullName, setFullName] = useState(member?.fullName ?? "")
@@ -390,7 +396,12 @@ function MemberDialog({
       })
       const result = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(result.error || "Хадгалахад алдаа гарлаа.")
-      onSaved(result.member, member ? undefined : { inviteUrl: result.inviteUrl, emailSent: result.emailSent })
+      onSaved(
+        result.member,
+        member
+          ? undefined
+          : { email: result.member.email, tempPassword: result.tempPassword, loginUrl: result.loginUrl, emailSent: result.emailSent }
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Хадгалахад алдаа гарлаа.")
       setSaving(false)
@@ -415,7 +426,7 @@ function MemberDialog({
           <div className="min-w-0 flex-1">
             <h2 id="member-dialog-title" className="text-lg font-bold text-slate-900">{member ? "Эрх засах" : "Багийн гишүүн урих"}</h2>
             <p className="text-sm text-slate-500 truncate">
-              {member ? member.email : "Урилгын холбоос имэйлээр очно (7 хоног хүчинтэй)."}
+              {member ? member.email : "Нэг удаагийн нууц үг имэйлээр очно (7 хоног хүчинтэй)."}
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={saving} aria-label="Хаах" className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600">
@@ -479,3 +490,121 @@ function MemberDialog({
   )
 }
 
+
+function InviteResultDialog({ result, onClose }: { result: InviteResult; onClose: () => void }) {
+  const [copied, setCopied] = useState<"password" | "all" | null>(null)
+  const { email, tempPassword, loginUrl, emailSent } = result
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [onClose])
+
+  const message = [
+    "MStaffing-д нэвтрэх мэдээлэл:",
+    loginUrl ? `Холбоос: ${loginUrl}` : null,
+    `Имэйл: ${email}`,
+    tempPassword ? `Нэг удаагийн нууц үг: ${tempPassword}` : "Нууц үг: энэ имэйлээр бүртгүүлсэн өөрийн нууц үг",
+    "«Ажил олгогч» сонгож нэвтэрнэ." + (tempPassword ? " Анх нэвтрэхэд өөрийн нууц үгээ тохируулна." : ""),
+  ]
+    .filter(Boolean)
+    .join("\n")
+
+  const copy = async (kind: "password" | "all") => {
+    if (await copyText(kind === "password" ? tempPassword ?? "" : message)) {
+      setCopied(kind)
+      setTimeout(() => setCopied(null), 2000)
+    }
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-slate-950/50 backdrop-blur-sm sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="invite-result-title"
+    >
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl animate-in fade-in zoom-in-95">
+        <div className="flex items-start gap-3 border-b border-slate-100 px-5 sm:px-6 py-4">
+          <span
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
+              emailSent ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
+            }`}
+          >
+            {emailSent ? <MailCheck className="h-5 w-5" /> : <MailWarning className="h-5 w-5" />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="invite-result-title" className="text-lg font-bold text-slate-900">
+              {emailSent ? "Урилга илгээгдлээ" : "Гишүүн нэмэгдсэн, имэйл очсонгүй"}
+            </h2>
+            <p className="text-sm text-slate-500">
+              {emailSent
+                ? <>Нэвтрэх мэдээллийг <b className="text-slate-700 break-all">{email}</b> хаяг руу илгээлээ.</>
+                : "Доорх нэвтрэх мэдээллийг гишүүндээ өөрөө дамжуулна уу."}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Хаах" className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-4 px-5 sm:px-6 py-5">
+          <dl className="space-y-3 rounded-2xl border border-orange-100 bg-orange-50/60 p-4 text-sm">
+            <div>
+              <dt className="text-slate-500">Имэйл</dt>
+              <dd className="font-semibold text-slate-900 break-all">{email}</dd>
+            </div>
+            <div>
+              <dt className="text-slate-500">{tempPassword ? "Нэг удаагийн нууц үг" : "Нууц үг"}</dt>
+              {tempPassword ? (
+                <dd className="mt-1 flex items-center gap-2">
+                  <code className="rounded-lg border border-dashed border-orange-300 bg-white px-3 py-1.5 font-mono text-base font-bold tracking-wider text-slate-900">
+                    {tempPassword}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => copy("password")}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100"
+                  >
+                    {copied === "password" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied === "password" ? "Хуулсан" : "Хуулах"}
+                  </button>
+                </dd>
+              ) : (
+                <dd className="font-medium text-slate-700">
+                  Энэ имэйлээр MStaffing-д бүртгэл байгаа тул гишүүн <b>өөрийн нууц үгээрээ</b> нэвтэрнэ.
+                </dd>
+              )}
+            </div>
+          </dl>
+
+          <ul className="space-y-1.5 text-sm text-slate-600">
+            <li>• Гишүүн «Ажил олгогч» сонгож дээрх имэйл, нууц үгээр нэвтэрнэ.</li>
+            {tempPassword && <li>• Анх нэвтрэхэд өөрийн нууц үгийг заавал шинээр тохируулна.</li>}
+            {tempPassword && <li>• Түр нууц үг 7 хоног хүчинтэй. Энэ цонхыг хаасны дараа дахин харагдахгүй.</li>}
+          </ul>
+        </div>
+
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 px-5 sm:px-6 py-4 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={() => copy("all")}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            {copied === "all" ? "Хуулсан" : "Нэвтрэх мэдээлэл хуулах"}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-500/20 hover:bg-orange-600"
+          >
+            Ойлголоо
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}

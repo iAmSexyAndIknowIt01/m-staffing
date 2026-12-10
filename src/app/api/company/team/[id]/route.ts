@@ -5,12 +5,13 @@ import { hasAnyPermission, normalizePermissions } from "@/lib/teamPermissions"
 import {
   MEMBER_COLUMNS,
   cleanName,
-  createInviteToken,
   forbidden,
+  generateTempPassword,
   getCompanyName,
   getOwnerCompanyId,
-  inviteUrl,
+  loginUrl,
   sendInviteEmail,
+  tempPasswordExpiry,
   toClientMember,
   type CompanyMemberRow,
 } from "@/lib/teamServer"
@@ -55,8 +56,8 @@ export async function PATCH(req: Request, { params }: Params) {
       if (body.status !== "active" && body.status !== "disabled") {
         return NextResponse.json({ error: "Төлөв буруу байна." }, { status: 400 })
       }
-      if (!member.user_id) {
-        return NextResponse.json({ error: "Урилгаа хүлээн аваагүй гишүүний төлөвийг өөрчлөх боломжгүй." }, { status: 400 })
+      if (member.status === "invited") {
+        return NextResponse.json({ error: "Анх нэвтэрч ороогүй гишүүний төлөвийг өөрчлөх боломжгүй." }, { status: 400 })
       }
       update.status = body.status
     }
@@ -77,7 +78,8 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 }
 
-// Урилгыг дахин илгээх (шинэ холбоос үүсгэж, хуучныг хүчингүй болгоно)
+// Урилгыг дахин илгээх. Түр нууц үгтэй гишүүнд шинэ түр нууц үг үүсгэж (хуучин нь хүчингүй),
+// өөрийн бүртгэлтэй гишүүнд нэвтрэх зааврыг дахин илгээнэ.
 export async function POST(req: Request, { params }: Params) {
   try {
     const companyId = await getOwnerCompanyId()
@@ -85,16 +87,21 @@ export async function POST(req: Request, { params }: Params) {
     const { id } = await params
     const member = await loadMember(companyId, id)
     if (!member) return notFound()
-    if (member.status !== "invited") {
-      return NextResponse.json({ error: "Энэ гишүүн урилгаа аль хэдийн хүлээн авсан." }, { status: 400 })
+    if (!member.user_id || (member.status !== "invited" && !member.must_change_password)) {
+      return NextResponse.json({ error: "Энэ гишүүн аль хэдийн нэвтэрч, нууц үгээ тохируулсан байна." }, { status: 400 })
     }
 
-    const invite = createInviteToken()
+    let tempPassword: string | null = null
+    if (member.must_change_password) {
+      tempPassword = generateTempPassword()
+      const { error: pwError } = await supabase.auth.admin.updateUserById(member.user_id, { password: tempPassword })
+      if (pwError) throw pwError
+    }
+
     const { data, error } = await supabase
       .from("mt_company_member")
       .update({
-        invite_token_hash: invite.hash,
-        invite_expires_at: invite.expiresAt,
+        invite_expires_at: tempPassword ? tempPasswordExpiry() : null,
         invited_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
@@ -106,7 +113,6 @@ export async function POST(req: Request, { params }: Params) {
 
     const row = data as CompanyMemberRow
     const origin = getAppOrigin(req)
-    const url = origin ? inviteUrl(origin, invite.token) : null
     let emailSent = true
     try {
       await sendInviteEmail({
@@ -114,14 +120,19 @@ export async function POST(req: Request, { params }: Params) {
         fullName: row.full_name,
         companyName: await getCompanyName(companyId),
         permissions: normalizePermissions(row.permissions),
-        url,
+        loginUrl: loginUrl(origin),
+        tempPassword,
+        forgotUrl: origin ? `${origin}/forgot-password` : null,
       })
     } catch (mailErr) {
       console.error("TEAM_INVITE_MAIL_ERROR:", mailErr)
       emailSent = false
     }
 
-    return NextResponse.json({ member: toClientMember(row), inviteUrl: url, emailSent })
+    return NextResponse.json(
+      { member: toClientMember(row), tempPassword, loginUrl: loginUrl(origin), emailSent },
+      { headers: { "Cache-Control": "no-store" } }
+    )
   } catch (err) {
     console.error("TEAM_RESEND_ERROR:", err)
     return NextResponse.json({ error: "Урилгыг дахин илгээж чадсангүй." }, { status: 500 })
@@ -139,6 +150,13 @@ export async function DELETE(_req: Request, { params }: Params) {
 
     const { error } = await supabase.from("mt_company_member").delete().eq("id", id).eq("company_id", companyId)
     if (error) throw error
+
+    // Урилгаар үүсгэсэн, өөрийн нууц үгээ хараахан тохируулаагүй бүртгэлийг мөн устгана
+    // (түр нууц үг ашиглагдах боломжгүй болно). Өөрийн бүртгэлтэй (ж: ажил хайгч) хүнийх хэвээр үлдэнэ.
+    if (member.must_change_password && member.user_id) {
+      const { error: userError } = await supabase.auth.admin.deleteUser(member.user_id)
+      if (userError) console.error("TEAM_DELETE_USER_ERROR:", userError)
+    }
 
     return NextResponse.json({ success: true })
   } catch (err) {

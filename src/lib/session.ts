@@ -29,24 +29,30 @@ export interface ActiveSession extends Session {
   // null — компанийн эзэн эсвэл ажил хайгч (бүх эрхтэй)
   permissions: TeamPermissions | null
   memberName?: string | null
+  // Багийн гишүүн түр нууц үгээр нэвтэрсэн — өөрийн нууц үгээ тохируулах хүртэл бусад хэсэг хаалттай
+  mustChangePassword?: boolean
 }
 
 // Багийн гишүүний идэвхтэй гишүүнчлэлийг шалгаж эрхийг нь буцаана (идэвхгүй бол null)
 export async function loadMemberAccess(
   companyId: string,
   memberId: string
-): Promise<{ permissions: TeamPermissions; fullName: string | null } | null> {
+): Promise<{ permissions: TeamPermissions; fullName: string | null; mustChangePassword: boolean } | null> {
   const { supabase } = await import("@/lib/supabase")
   const { data, error } = await supabase
     .from("mt_company_member")
-    .select("permissions, full_name")
+    .select("permissions, full_name, must_change_password")
     .eq("company_id", companyId)
     .eq("user_id", memberId)
     .eq("status", "active")
     .maybeSingle()
   if (error) throw error
   if (!data) return null
-  return { permissions: normalizePermissions(data.permissions), fullName: data.full_name ?? null }
+  return {
+    permissions: normalizePermissions(data.permissions),
+    fullName: data.full_name ?? null,
+    mustChangePassword: data.must_change_password === true,
+  }
 }
 
 const encoder = new TextEncoder()
@@ -180,7 +186,12 @@ async function isSessionStillValid(session: Session): Promise<ActiveSession | nu
     if (session.role !== "company") return null
     const access = await loadMemberAccess(session.userId, session.memberId)
     if (!access) return null
-    return { ...session, permissions: access.permissions, memberName: access.fullName }
+    return {
+      ...session,
+      permissions: access.permissions,
+      memberName: access.fullName,
+      mustChangePassword: access.mustChangePassword,
+    }
   }
 
   return { ...session, permissions: null }

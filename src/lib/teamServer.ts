@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto"
+import { randomInt } from "crypto"
 import { NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
@@ -11,7 +11,7 @@ export const INVITE_TTL_DAYS = 7
 export const MAX_TEAM_MEMBERS = 20
 
 export const MEMBER_COLUMNS =
-  "id, email, full_name, permissions, status, invited_at, joined_at, invite_expires_at, user_id"
+  "id, email, full_name, permissions, status, invited_at, joined_at, invite_expires_at, user_id, must_change_password"
 
 export type MemberStatus = "invited" | "active" | "disabled"
 
@@ -25,18 +25,24 @@ export interface CompanyMemberRow {
   joined_at: string | null
   invite_expires_at: string | null
   user_id: string | null
+  must_change_password: boolean
 }
 
-// Клиентэд буцаах хэлбэр (token hash, user_id зэргийг ил гаргахгүй)
+export function isTempPasswordExpired(row: Pick<CompanyMemberRow, "must_change_password" | "invite_expires_at">) {
+  return row.must_change_password && (!row.invite_expires_at || new Date(row.invite_expires_at) < new Date())
+}
+
+// Клиентэд буцаах хэлбэр (user_id зэргийг ил гаргахгүй)
 export function toClientMember(row: CompanyMemberRow) {
-  const expired = row.status === "invited" && !!row.invite_expires_at && new Date(row.invite_expires_at) < new Date()
   return {
     id: row.id,
     email: row.email,
     fullName: row.full_name,
     permissions: normalizePermissions(row.permissions),
     status: row.status,
-    inviteExpired: expired,
+    // Түр нууц үгээр нэвтэрч, өөрийн нууц үгээ тохируулаагүй байгаа
+    pendingPassword: row.must_change_password,
+    inviteExpired: isTempPasswordExpired(row),
     invitedAt: row.invited_at,
     joinedAt: row.joined_at,
   }
@@ -58,18 +64,31 @@ export async function getOwnerCompanyId(): Promise<string | null> {
   return session.userId
 }
 
-export function createInviteToken(): { token: string; hash: string; expiresAt: string } {
-  const token = randomBytes(32).toString("base64url")
-  const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString()
-  return { token, hash: hashInviteToken(token), expiresAt }
+// Нэг удаагийн нууц үг: андуурагдах тэмдэгтгүй (0/O, 1/l/I), үсэг + тоо заавал агуулна.
+// Жишээ: «Kp7m-Xr4t-9Qwz» — имэйлээс хуулж, гараар бичихэд ч амар.
+const TEMP_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+
+export function generateTempPassword(): string {
+  for (;;) {
+    let raw = ""
+    for (let i = 0; i < 12; i++) raw += TEMP_ALPHABET[randomInt(TEMP_ALPHABET.length)]
+    if (/[A-Za-z]/.test(raw) && /\d/.test(raw)) return raw.match(/.{4}/g)!.join("-")
+  }
 }
 
-export function hashInviteToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex")
+export function tempPasswordExpiry(): string {
+  return new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString()
 }
 
-export function inviteUrl(origin: string, token: string): string {
-  return `${origin}/team-invite?token=${encodeURIComponent(token)}`
+export function loginUrl(origin: string | null): string | null {
+  return origin ? `${origin}/login?role=company` : null
+}
+
+// Энэ имэйлээр auth бүртгэл байгаа бол id-г нь буцаана
+export async function findAuthUserIdByEmail(email: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("auth_user_id_by_email", { p_email: email })
+  if (error) throw new Error(error.message)
+  return (data as string | null) ?? null
 }
 
 export async function getCompanyName(companyId: string): Promise<string> {
@@ -92,35 +111,66 @@ function permissionSummary(perms: TeamPermissions): string[] {
   })
 }
 
+const box = (inner: string) =>
+  `<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px 20px;margin:20px 0;">${inner}</div>`
+
 export async function sendInviteEmail(params: {
   email: string
   fullName: string | null
   companyName: string
   permissions: TeamPermissions
-  url: string | null
+  loginUrl: string | null
+  // null — имэйл аль хэдийн бүртгэлтэй тул өөрийн нууц үгээр нэвтэрнэ
+  tempPassword: string | null
+  forgotUrl: string | null
 }) {
-  const { email, fullName, companyName, permissions, url } = params
+  const { email, fullName, companyName, permissions, loginUrl, tempPassword, forgotUrl } = params
   const rows = permissionSummary(permissions)
     .map((line) => `<li style="margin: 4px 0;">${escapeHtml(line)}</li>`)
     .join("")
-  const button = url
+
+  const credentials = tempPassword
+    ? box(`
+        <p style="margin:0 0 10px;font-weight:bold;">Таны нэвтрэх мэдээлэл</p>
+        <p style="margin:4px 0;">Имэйл: <b>${escapeHtml(email)}</b></p>
+        <p style="margin:4px 0;">Нэг удаагийн нууц үг:
+          <span style="font-family:Consolas,Menlo,monospace;font-size:18px;font-weight:bold;letter-spacing:1px;background:#fff;border:1px dashed #f97316;border-radius:6px;padding:2px 8px;">${escapeHtml(tempPassword)}</span>
+        </p>
+        <p style="margin:10px 0 0;color:#9a3412;font-size:13px;">Анх нэвтрэхэд өөрийн нууц үгийг шинээр тохируулна. Түр нууц үг ${INVITE_TTL_DAYS} хоногийн дотор хүчинтэй.</p>`)
+    : box(`
+        <p style="margin:0 0 10px;font-weight:bold;">Таны нэвтрэх мэдээлэл</p>
+        <p style="margin:4px 0;">Имэйл: <b>${escapeHtml(email)}</b></p>
+        <p style="margin:4px 0;">Нууц үг: энэ имэйлээр MStaffing-д <b>өмнө нь бүртгүүлсэн нууц үгээ</b> ашиглана.</p>
+        ${forgotUrl ? `<p style="margin:10px 0 0;font-size:13px;">Нууц үгээ мартсан бол <a href="${escapeHtml(forgotUrl)}" style="color:#ea580c;">энд дарж сэргээнэ үү</a>.</p>` : ""}`)
+
+  const steps = `
+    <ol style="padding-left:20px;margin:0;">
+      <li style="margin:4px 0;">Доорх «Нэвтрэх» товч дээр дарна.</li>
+      <li style="margin:4px 0;"><b>«Ажил олгогч»</b> сонголтыг идэвхжүүлнэ.</li>
+      <li style="margin:4px 0;">Дээрх имэйл, нууц үгээ оруулж нэвтэрнэ.</li>
+      ${tempPassword ? `<li style="margin:4px 0;">Өөрийн шинэ нууц үгийг тохируулна.</li>` : ""}
+    </ol>`
+
+  const button = loginUrl
     ? `<div style="text-align: center; margin: 24px 0;">
-        <a href="${escapeHtml(url)}" style="background-color: #f97316; color: #fff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">Урилгыг хүлээн авах</a>
-      </div>
-      <p style="color: #6b7280; font-size: 12px;">Холбоос ${INVITE_TTL_DAYS} хоногийн дараа хүчингүй болно. Хэрэв та энэ урилгыг хүлээж аваагүй бол энэ имэйлийг үл тоомсорлоорой.</p>`
-    : `<p>Компанийн эзнээс урилгын холбоосыг авна уу.</p>`
+        <a href="${escapeHtml(loginUrl)}" style="background-color: #f97316; color: #fff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: bold;">Нэвтрэх</a>
+      </div>`
+    : ""
 
   await sendEmail({
     to: email,
-    subject: `${companyName} таныг MStaffing дээрх багтаа урьж байна`,
+    subject: `${companyName} таныг MStaffing дээрх багтаа нэмлээ`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #f0f0f0; border-radius: 12px;">
         <h2 style="color: #f97316; text-align: center;">МSTAFFING</h2>
         <p>Сайн байна уу${fullName ? `, ${escapeHtml(fullName)}` : ""}?</p>
-        <p><b>${escapeHtml(companyName)}</b> таныг MStaffing систем дээрх компанийн багтаа гишүүнээр урьлаа.
-        Урилгыг хүлээн авч нууц үгээ үүсгэсний дараа <b>${escapeHtml(email)}</b> имэйлээрээ «Ажил олгогч» хэсгээс нэвтэрнэ.</p>
-        ${rows ? `<p style="margin-bottom: 4px;">Танд олгосон эрх:</p><ul style="margin-top: 0; padding-left: 20px;">${rows}</ul>` : ""}
+        <p><b>${escapeHtml(companyName)}</b> таныг MStaffing дээрх компанийн бүртгэлээ хамтран ашиглах багийн гишүүнээр нэмлээ.</p>
+        ${credentials}
+        <p style="margin-bottom:6px;font-weight:bold;">Хэрхэн нэвтрэх вэ?</p>
+        ${steps}
         ${button}
+        ${rows ? `<p style="margin-bottom: 4px;">Танд олгосон эрх:</p><ul style="margin-top: 0; padding-left: 20px;">${rows}</ul>` : ""}
+        <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">Хэрэв та энэ компанийг танихгүй бол энэ имэйлийг үл тоомсорлоорой. Нууц үгээ хэнд ч бүү дамжуулаарай.</p>
       </div>
     `,
   })

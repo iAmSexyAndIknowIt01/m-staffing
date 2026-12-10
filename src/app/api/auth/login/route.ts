@@ -16,6 +16,7 @@ import {
   minutesUntil,
 } from "@/lib/loginLock"
 import { getClientIp } from "@/lib/clientIp"
+import { INVITE_TTL_DAYS, isTempPasswordExpired } from "@/lib/teamServer"
 
 async function getLockStatus(email: string, ip: string | null): Promise<LockStatus> {
   const since = new Date(Date.now() - LOCK_WINDOW_MS).toISOString()
@@ -143,12 +144,13 @@ export async function POST(req: Request) {
     // 2. ROLE CHECK (админ бол staff/company бүртгэлгүй байж болно)
     // Компанийн багийн гишүүн: өөрийн бүртгэлээр нэвтэрч, компанийн нэрийн өмнөөс ажиллана
     let memberOf: string | null = null
+    let mustChangePassword = false
     if (!isAdmin && role === "company") {
       const { data: owner } = await supabase.from("mt_company").select("id").eq("id", userId).maybeSingle()
       if (!owner) {
         const { data: membership, error: membershipError } = await supabase
           .from("mt_company_member")
-          .select("company_id, status")
+          .select("id, company_id, status, must_change_password, invite_expires_at")
           .eq("user_id", userId)
           .maybeSingle()
         if (membershipError) console.error("LOGIN_MEMBER_LOOKUP_ERROR:", membershipError)
@@ -159,7 +161,29 @@ export async function POST(req: Request) {
             { status: 403 }
           )
         }
-        if (membership?.status === "active") memberOf = membership.company_id
+        if (membership && isTempPasswordExpired(membership)) {
+          await authClient.auth.signOut()
+          return NextResponse.json(
+            {
+              message: `Нэг удаагийн нууц үгийн хугацаа (${INVITE_TTL_DAYS} хоног) дууссан байна. Компанийн эзнээс урилгыг дахин илгээхийг хүснэ үү.`,
+            },
+            { status: 403 }
+          )
+        }
+        if (membership?.status === "invited") {
+          // Анх нэвтэрч байна — гишүүнчлэлийг идэвхжүүлнэ
+          const { error: activateError } = await supabase
+            .from("mt_company_member")
+            .update({ status: "active", joined_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("id", membership.id)
+            .eq("status", "invited")
+          if (activateError) console.error("LOGIN_MEMBER_ACTIVATE_ERROR:", activateError)
+          else membership.status = "active"
+        }
+        if (membership?.status === "active") {
+          memberOf = membership.company_id
+          mustChangePassword = membership.must_change_password === true
+        }
       }
     }
 
@@ -191,7 +215,8 @@ export async function POST(req: Request) {
     const response = NextResponse.json({
       success: true,
       user: { id: memberOf ?? userId, email: userEmail, role },
-      redirect: isAdmin ? "/admin/dashboard" : "/dashboard",
+      redirect: isAdmin ? "/admin/dashboard" : mustChangePassword ? "/team-password" : "/dashboard",
+      mustChangePassword,
     })
 
     const token = await createSessionToken(

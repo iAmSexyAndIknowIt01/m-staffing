@@ -9,12 +9,14 @@ import {
   cleanName,
   toClientMember,
   MEMBER_COLUMNS,
-  createInviteToken,
+  findAuthUserIdByEmail,
   forbidden,
+  generateTempPassword,
   getCompanyName,
   getOwnerCompanyId,
-  inviteUrl,
   isCompanyOwnerEmail,
+  loginUrl,
+  tempPasswordExpiry,
   sendInviteEmail,
   type CompanyMemberRow,
 } from "@/lib/teamServer"
@@ -65,29 +67,49 @@ export async function POST(req: Request) {
       )
     }
 
-    const [{ count, error: countError }, { data: activeElsewhere, error: elsewhereError }] = await Promise.all([
+    const [{ count, error: countError }, { data: existingRows, error: elsewhereError }] = await Promise.all([
       supabase.from("mt_company_member").select("id", { count: "exact", head: true }).eq("company_id", companyId),
-      supabase
-        .from("mt_company_member")
-        .select("id")
-        .eq("email", email)
-        .neq("company_id", companyId)
-        .not("user_id", "is", null)
-        .limit(1),
+      supabase.from("mt_company_member").select("company_id").eq("email", email).limit(2),
     ])
     if (countError) throw countError
     if (elsewhereError) throw elsewhereError
     if ((count ?? 0) >= MAX_TEAM_MEMBERS) {
       return NextResponse.json({ error: `Багт хамгийн ихдээ ${MAX_TEAM_MEMBERS} гишүүн нэмэх боломжтой.` }, { status: 400 })
     }
-    if (activeElsewhere?.length) {
+    if (existingRows?.some((r) => r.company_id === companyId)) {
+      return NextResponse.json({ error: "Энэ имэйлтэй гишүүн аль хэдийн багт байна." }, { status: 409 })
+    }
+    if (existingRows?.length) {
       return NextResponse.json(
         { error: "Энэ имэйл өөр компанийн багийн гишүүн байна. Нэг хүн зөвхөн нэг компанийн багт байх боломжтой." },
         { status: 409 }
       )
     }
 
-    const invite = createInviteToken()
+    // Энэ имэйлээр MStaffing-д бүртгэл байгаа эсэх (ж: ажил хайгч, багаас хасагдсан гишүүн).
+    // Байгаа бүртгэлийн нууц үгт хүрэхгүй — тэр өөрийн нууц үгээрээ нэвтэрнэ.
+    // Бүртгэлгүй бол нэг удаагийн нууц үгтэй бүртгэл үүсгэж, анх нэвтрэхэд солиулна.
+    let userId = await findAuthUserIdByEmail(email)
+    let tempPassword: string | null = null
+    let createdUser = false
+
+    if (!userId) {
+      tempPassword = generateTempPassword()
+      const { data: created, error: createError } = await supabase.auth.admin.createUser({
+        email,
+        password: tempPassword,
+        // Нууц үг энэ имэйл рүү очдог тул түүгээр нэвтэрсэн нь имэйлийг баталгаажуулна
+        email_confirm: true,
+        user_metadata: { full_name: fullName, team_member: true },
+      })
+      if (createError || !created.user) {
+        console.error("TEAM_INVITE_CREATE_USER_ERROR:", createError)
+        return NextResponse.json({ error: "Гишүүний бүртгэл үүсгэж чадсангүй. Дахин оролдоно уу." }, { status: 500 })
+      }
+      userId = created.user.id
+      createdUser = true
+    }
+
     const { data, error } = await supabase
       .from("mt_company_member")
       .insert({
@@ -96,30 +118,51 @@ export async function POST(req: Request) {
         full_name: fullName,
         permissions,
         status: "invited",
-        invite_token_hash: invite.hash,
-        invite_expires_at: invite.expiresAt,
+        user_id: userId,
+        must_change_password: createdUser,
+        invite_expires_at: createdUser ? tempPasswordExpiry() : null,
       })
       .select(MEMBER_COLUMNS)
       .single()
 
     if (error) {
+      // Гишүүн болж чадаагүй тул шинээр үүсгэсэн бүртгэлийг буцааж устгана
+      if (createdUser) {
+        const { error: cleanupError } = await supabase.auth.admin.deleteUser(userId)
+        if (cleanupError) console.error("TEAM_INVITE_CLEANUP_ERROR:", cleanupError)
+      }
       if (error.code === "23505") {
-        return NextResponse.json({ error: "Энэ имэйлтэй гишүүн аль хэдийн байна." }, { status: 409 })
+        return NextResponse.json(
+          { error: "Энэ имэйлтэй гишүүн аль хэдийн байна, эсвэл өөр компанийн багт бүртгэлтэй байна." },
+          { status: 409 }
+        )
       }
       throw error
     }
 
     const origin = getAppOrigin(req)
-    const url = origin ? inviteUrl(origin, invite.token) : null
     let emailSent = true
     try {
-      await sendInviteEmail({ email, fullName, companyName: await getCompanyName(companyId), permissions, url })
+      await sendInviteEmail({
+        email,
+        fullName,
+        companyName: await getCompanyName(companyId),
+        permissions,
+        loginUrl: loginUrl(origin),
+        tempPassword,
+        forgotUrl: origin ? `${origin}/forgot-password` : null,
+      })
     } catch (mailErr) {
       console.error("TEAM_INVITE_MAIL_ERROR:", mailErr)
       emailSent = false
     }
 
-    return NextResponse.json({ member: toClientMember(data as CompanyMemberRow), inviteUrl: url, emailSent }, { status: 201 })
+    // Түр нууц үгийг эзэнд нэг л удаа харуулна (имэйл очоогүй үед гараар дамжуулах боломжтой).
+    // DB-д хадгалагдахгүй.
+    return NextResponse.json(
+      { member: toClientMember(data as CompanyMemberRow), tempPassword, loginUrl: loginUrl(origin), emailSent },
+      { status: 201, headers: { "Cache-Control": "no-store" } }
+    )
   } catch (err) {
     console.error("TEAM_INVITE_ERROR:", err)
     return NextResponse.json({ error: "Урилга үүсгэхэд алдаа гарлаа." }, { status: 500 })

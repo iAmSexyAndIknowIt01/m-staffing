@@ -11,15 +11,18 @@ const CONTRACT_PATH = /^\/dashboard\/(company|staff)\/contracts(\/|$)/
 
 // Компанийн багийн гишүүний эрхийг DB-ээс (хүсэлт бүрт) шалгана.
 // Гишүүнчлэл идэвхгүй бол false — session-ийг getSession() мөн хүчингүй гэж үзнэ.
-async function memberAllowed(session: Session, check: (perms: Parameters<typeof satisfies>[1]) => boolean) {
+// Түр нууц үгтэй гишүүн өөрийн нууц үгээ тохируулах хүртэл ямар ч модуль ашиглахгүй.
+async function memberAccess(session: Session) {
   try {
-    const access = await loadMemberAccess(session.userId, session.memberId!)
-    return access ? check(access.permissions) : false
+    return await loadMemberAccess(session.userId, session.memberId!)
   } catch (err) {
     console.error("TEAM_PERMISSION_CHECK_ERROR:", err)
-    return false
+    return null
   }
 }
+
+const TEAM_PASSWORD_PATH = "/team-password"
+const PASSWORD_FIRST_MESSAGE = "Эхлээд түр нууц үгээ өөрийн нууц үгээр солино уу."
 
 const FORBIDDEN_MESSAGE = "Танд энэ үйлдлийг хийх эрх олгогдоогүй байна. Компанийн эзэнд хандана уу."
 
@@ -33,8 +36,11 @@ export async function proxy(request: NextRequest) {
   // API: нэвтрэлт, role-ийг route өөрөө шалгана. Энд зөвхөн багийн гишүүний эрхийг хязгаарлана.
   if (pathname.startsWith("/api/")) {
     if (!session?.memberId) return NextResponse.next()
-    const requirement = apiRequirement(pathname, request.method)
-    const allowed = await memberAllowed(session, (perms) => satisfies(requirement, perms))
+    const access = await memberAccess(session)
+    if (access?.mustChangePassword) {
+      return NextResponse.json({ error: PASSWORD_FIRST_MESSAGE, message: PASSWORD_FIRST_MESSAGE }, { status: 403 })
+    }
+    const allowed = !!access && satisfies(apiRequirement(pathname, request.method), access.permissions)
     return allowed
       ? NextResponse.next()
       : NextResponse.json({ error: FORBIDDEN_MESSAGE, message: FORBIDDEN_MESSAGE }, { status: 403 })
@@ -68,10 +74,15 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Багийн гишүүн эрхгүй хэсэгт орвол самбар руу шилжүүлж мэдэгдэл харуулна
-  if (session.memberId && pathname.startsWith("/dashboard/company/")) {
-    const requirement = pageRequirement(pathname)
-    if (requirement.kind !== "any" && !(await memberAllowed(session, (perms) => satisfies(requirement, perms)))) {
+  // Багийн гишүүн: түр нууц үгээ солиогүй бол нууц үг тохируулах хуудас руу;
+  // эрхгүй хэсэгт орвол самбар руу шилжүүлж мэдэгдэл харуулна
+  if (session.memberId && pathname.startsWith("/dashboard")) {
+    const access = await memberAccess(session)
+    if (access?.mustChangePassword) {
+      return NextResponse.redirect(new URL(TEAM_PASSWORD_PATH, request.url))
+    }
+    const requirement = pathname.startsWith("/dashboard/company/") ? pageRequirement(pathname) : null
+    if (requirement && requirement.kind !== "any" && !(access && satisfies(requirement, access.permissions))) {
       const url = new URL("/dashboard", request.url)
       url.searchParams.set("notice", "no-permission")
       return NextResponse.redirect(url)

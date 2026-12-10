@@ -217,6 +217,12 @@ export async function PUT(req: Request) {
         .upsert({ user_id: latest.user_id, revoked_before: new Date().toISOString() }, { onConflict: "user_id" }),
       supabase.from("auth_login_attempts").delete().eq("email", email),
       supabase.from("password_reset_codes").delete().eq("email", email),
+      // Багийн гишүүн түр нууц үгийн оронд имэйлээр баталгаажуулж өөрийн нууц үгээ тохирууллаа
+      supabase
+        .from("mt_company_member")
+        .update({ must_change_password: false, invite_expires_at: null, updated_at: new Date().toISOString() })
+        .eq("user_id", latest.user_id)
+        .eq("must_change_password", true),
     ])
     for (const { error } of results) {
       if (error) console.error("PASSWORD_RESET_CLEANUP_ERROR:", error)
