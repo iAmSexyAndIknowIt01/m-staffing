@@ -31,9 +31,20 @@ export interface CompanyMemberRow {
   created_at: string
 }
 
-export function isTempPasswordExpired(row: Pick<CompanyMemberRow, "must_change_password" | "invite_expires_at">) {
-  return row.must_change_password && (!row.invite_expires_at || new Date(row.invite_expires_at) < new Date())
+// Урилга / түр нууц үгийн хугацаа дууссан эсэх.
+// - Түр нууц үгтэй (шинээр үүсгэсэн) бүртгэл: нууц үгээ солих хүртэл хугацаа үйлчилнэ.
+// - Өөрийн бүртгэлтэй хүний урилга: анх нэвтрэх хүртэл адил 7 хоног үйлчилнэ —
+//   ингэснээр эзэнд хоёр төрлийн урилга ялгаагүй харагдана (имэйл бүртгэлтэй эсэх ил гарахгүй).
+export function isInviteExpired(
+  row: Pick<CompanyMemberRow, "must_change_password" | "invite_expires_at"> & { status?: MemberStatus }
+) {
+  const expired = !!row.invite_expires_at && new Date(row.invite_expires_at) < new Date()
+  if (row.must_change_password) return !row.invite_expires_at || expired
+  return row.status === "invited" && expired
 }
+
+/** @deprecated isInviteExpired-г ашигла */
+export const isTempPasswordExpired = isInviteExpired
 
 // Клиентэд буцаах хэлбэр (user_id зэргийг ил гаргахгүй)
 export function toClientMember(row: CompanyMemberRow) {
@@ -43,9 +54,10 @@ export function toClientMember(row: CompanyMemberRow) {
     fullName: row.full_name,
     permissions: normalizePermissions(row.permissions),
     status: row.status,
-    // Түр нууц үгээр нэвтэрч, өөрийн нууц үгээ тохируулаагүй байгаа
-    pendingPassword: row.must_change_password,
-    inviteExpired: isTempPasswordExpired(row),
+    // Түр нууц үгээр нэвтэрч, өөрийн нууц үгээ тохируулаагүй байгаа.
+    // Нэвтэрч амжаагүй (invited) үед ил гаргахгүй — эс бөгөөс имэйл MStaffing-д бүртгэлтэй эсэх мэдэгдэнэ.
+    pendingPassword: row.status === "invited" ? false : row.must_change_password,
+    inviteExpired: isInviteExpired(row),
     invitedAt: row.invited_at,
     createdAt: row.created_at,
     joinedAt: row.joined_at,
@@ -78,6 +90,194 @@ export function seatHolders<T extends Pick<CompanyMemberRow, "status">>(rows: T[
 export function excessMembers<T extends Pick<CompanyMemberRow, "status" | "created_at">>(rows: T[], extra: number): T[] {
   const holders = seatHolders(rows).sort((a, b) => b.created_at.localeCompare(a.created_at))
   return holders.slice(0, Math.max(0, holders.length - extra))
+}
+
+// ---- Багц багассаны дараах хүлээх хугацаа ----
+export const SEAT_GRACE_DAYS = 3
+
+export interface TeamSeatState {
+  limit: TeamLimit
+  rows: CompanyMemberRow[]
+  excess: CompanyMemberRow[]
+  // Энэ хугацаанаас хойш илүүдэл гишүүд автоматаар идэвхгүй болно (илүүдэлгүй бол null)
+  graceUntil: string | null
+  autoDisabledIds: string[]
+}
+
+// Компанийн гишүүдийг багцын хязгаартай тулгана:
+// - илүүдэлгүй бол хүлээх хугацааг цэвэрлэнэ;
+// - анх илүүдэл илэрвэл хүлээх хугацааг эхлүүлж, эзэнд имэйлээр мэдэгдэнэ;
+// - хугацаа өнгөрсөн бол хамгийн сүүлд нэмсэн илүүдэл гишүүдийг идэвхгүй болгоно.
+export async function syncTeamSeats(companyId: string): Promise<TeamSeatState> {
+  const [{ data, error }, limit, { data: company, error: companyError }] = await Promise.all([
+    supabase.from("mt_company_member").select(MEMBER_COLUMNS).eq("company_id", companyId).order("created_at", { ascending: true }),
+    getTeamLimit(companyId),
+    supabase.from("mt_company").select("team_over_limit_since, email, company_name").eq("id", companyId).maybeSingle(),
+  ])
+  if (error) throw error
+  // Migration ажиллаагүй үед (багана байхгүй) автомат хаалтыг алгасна
+  if (companyError) console.error("TEAM_SEAT_SYNC_COMPANY_ERROR:", companyError)
+
+  let rows = (data ?? []) as CompanyMemberRow[]
+  const excess = excessMembers(rows, limit.extra)
+  const since: string | null = company?.team_over_limit_since ?? null
+  const now = Date.now()
+
+  if (excess.length === 0) {
+    if (since) await supabase.from("mt_company").update({ team_over_limit_since: null }).eq("id", companyId)
+    return { limit, rows, excess, graceUntil: null, autoDisabledIds: [] }
+  }
+  if (companyError || !company) return { limit, rows, excess, graceUntil: null, autoDisabledIds: [] }
+
+  if (!since) {
+    const startedAt = new Date(now).toISOString()
+    // Зэрэг ажилласан үед нэг л удаа эхлүүлж, нэг л удаа мэдэгдэнэ
+    const { data: started } = await supabase
+      .from("mt_company")
+      .update({ team_over_limit_since: startedAt })
+      .eq("id", companyId)
+      .is("team_over_limit_since", null)
+      .select("id")
+    const graceUntil = new Date(now + SEAT_GRACE_DAYS * 864e5).toISOString()
+    if (started?.length && company.email) {
+      sendOverLimitEmail({ email: company.email, companyName: company.company_name || "Компани", limit, excess, graceUntil }).catch((e) =>
+        console.error("TEAM_OVER_LIMIT_MAIL_ERROR:", e)
+      )
+    }
+    return { limit, rows, excess, graceUntil, autoDisabledIds: [] }
+  }
+
+  const graceUntilMs = new Date(since).getTime() + SEAT_GRACE_DAYS * 864e5
+  if (now < graceUntilMs) {
+    return { limit, rows, excess, graceUntil: new Date(graceUntilMs).toISOString(), autoDisabledIds: [] }
+  }
+
+  const ids = excess.map((r) => r.id)
+  const { error: disableError } = await supabase
+    .from("mt_company_member")
+    .update({ status: "disabled", updated_at: new Date().toISOString() })
+    .eq("company_id", companyId)
+    .in("id", ids)
+  if (disableError) throw disableError
+  await supabase.from("mt_company").update({ team_over_limit_since: null }).eq("id", companyId)
+  rows = rows.map((r) => (ids.includes(r.id) ? { ...r, status: "disabled" as const } : r))
+  return { limit, rows, excess: [], graceUntil: null, autoDisabledIds: ids }
+}
+
+// Хүсэлт бүрт (proxy) DB-г ачаалахгүйн тулд компани бүрт 10 минутад нэг л удаа шалгана
+const seatSyncCheckedAt = new Map<string, number>()
+const SEAT_SYNC_INTERVAL_MS = 10 * 60 * 1000
+
+export async function syncTeamSeatsThrottled(companyId: string): Promise<void> {
+  const last = seatSyncCheckedAt.get(companyId) ?? 0
+  if (Date.now() - last < SEAT_SYNC_INTERVAL_MS) return
+  seatSyncCheckedAt.set(companyId, Date.now())
+  if (seatSyncCheckedAt.size > 5000) seatSyncCheckedAt.clear()
+  try {
+    await syncTeamSeats(companyId)
+  } catch (err) {
+    console.error("TEAM_SEAT_SYNC_ERROR:", err)
+  }
+}
+
+function formatMnDate(iso: string) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
+}
+
+async function sendOverLimitEmail(params: {
+  email: string
+  companyName: string
+  limit: TeamLimit
+  excess: CompanyMemberRow[]
+  graceUntil: string
+}) {
+  const { email, companyName, limit, excess, graceUntil } = params
+  const list = excess.map((m) => `<li style="margin:4px 0;">${escapeHtml(m.full_name ? `${m.full_name} (${m.email})` : m.email)}</li>`).join("")
+  await sendEmail({
+    to: email,
+    subject: "MStaffing: багийн гишүүд багцын хязгаараас хэтэрсэн байна",
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #f0f0f0; border-radius: 12px;">
+        <h2 style="color: #f97316; text-align: center;">МSTAFFING</h2>
+        <p>Сайн байна уу?</p>
+        <p><b>${escapeHtml(companyName)}</b>-ийн одоогийн багц (<b>${escapeHtml(limit.planName)}</b>) ${
+          limit.extra === 0 ? "зөвхөн админ эрхтэй" : `админаас гадна ${limit.extra} хэрэглэгчийн эрхтэй`
+        }. Багийн гишүүд хязгаараас ${excess.length}-оор илүү байна.</p>
+        ${box(`<p style="margin:0 0 8px;">Багц ахиулахгүй бол <b>${formatMnDate(graceUntil)}</b>-нд хамгийн сүүлд нэмэгдсэн дараах гишүүд автоматаар идэвхгүй болно:</p><ul style="margin:0;padding-left:20px;">${list}</ul>`)}
+        <p>Та «Тохиргоо → Багийн гишүүд» хэсгээс аль гишүүнийг үлдээхээ өөрөө сонгож болно, эсвэл багцаа ахиулж болно. Гишүүдийг устгахгүй — том багцад шилжсэний дараа дахин идэвхжүүлж болно.</p>
+      </div>
+    `,
+  })
+}
+
+// ---- Урилгын давтамжийн хязгаар (spam, имэйл тандахаас сэргийлнэ) ----
+export const INVITES_PER_COMPANY_PER_DAY = 10
+export const INVITES_PER_EMAIL_PER_DAY = 3
+
+// ---- Үйлдлийн бүртгэл ----
+export type CompanyActivityAction =
+  | "job.create"
+  | "job.update"
+  | "job.delete"
+  | "job.renew"
+  | "applicant.status"
+  | "staff.contact"
+  | "contract.create"
+  | "contract.update"
+  | "employee_contract.create"
+  | "profile.update"
+  | "billing.upgrade"
+  | "team.invite"
+  | "team.update"
+  | "team.remove"
+
+// Компанийн нэрийн өмнөөс хийсэн үйлдлийг хэн (эзэн эсвэл аль гишүүн) хийснийг бүртгэнэ.
+// Бүртгэл амжилтгүй болсон ч үндсэн үйлдлийг саатуулахгүй.
+export async function logCompanyActivity(
+  session: { userId: string; memberId?: string; email: string; role: string } | null | undefined,
+  action: CompanyActivityAction,
+  targetId?: string | null,
+  details?: Record<string, unknown>
+): Promise<void> {
+  if (!session || session.role !== "company") return
+  try {
+    const { error } = await supabase.from("mt_company_activity").insert({
+      company_id: session.userId,
+      member_user_id: session.memberId ?? null,
+      actor_email: session.email,
+      action,
+      target_id: targetId ?? null,
+      details: details ?? {},
+    })
+    if (error) console.error("COMPANY_ACTIVITY_LOG_ERROR:", error.message)
+  } catch (err) {
+    console.error("COMPANY_ACTIVITY_LOG_ERROR:", err)
+  }
+}
+
+// staff/company бүртгэлгүй, өөр багт ч хамааралгүй болсон (зөвхөн гишүүн байсан) auth бүртгэлийг устгана.
+// Ингэснээр тэр хүн дараа нь тэр имэйлээрээ ажил хайгч / ажил олгогчоор чөлөөтэй бүртгүүлнэ.
+export async function deleteAuthUserIfOrphan(userId: string): Promise<boolean> {
+  const [staff, company, member] = await Promise.all([
+    supabase.from("mt_staff").select("id").eq("id", userId).maybeSingle(),
+    supabase.from("mt_company").select("id").eq("id", userId).maybeSingle(),
+    supabase.from("mt_company_member").select("id").eq("user_id", userId).limit(1),
+  ])
+  if (staff.error || company.error || member.error) return false
+  if (staff.data || company.data || member.data?.length) return false
+  const { error } = await supabase.auth.admin.deleteUser(userId)
+  if (error) {
+    console.error("TEAM_DELETE_ORPHAN_USER_ERROR:", error)
+    return false
+  }
+  return true
+}
+
+// Имэйлийн гарчигт оруулах компанийн нэр: мөр шилжилт, удирдлагын тэмдэгтийг хасаж богиносгоно
+export function safeSubjectName(name: string): string {
+  const clean = name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
+  return clean.length > 60 ? clean.slice(0, 57) + "…" : clean || "Компани"
 }
 
 export function seatLimitMessage(limit: TeamLimit): string {
@@ -179,6 +379,7 @@ export async function sendInviteEmail(params: {
         <p style="margin:0 0 10px;font-weight:bold;">Таны нэвтрэх мэдээлэл</p>
         <p style="margin:4px 0;">Имэйл: <b>${escapeHtml(email)}</b></p>
         <p style="margin:4px 0;">Нууц үг: энэ имэйлээр MStaffing-д <b>өмнө нь бүртгүүлсэн нууц үгээ</b> ашиглана.</p>
+        <p style="margin:10px 0 0;color:#9a3412;font-size:13px;">Урилга ${INVITE_TTL_DAYS} хоногийн дотор хүчинтэй.</p>
         ${forgotUrl ? `<p style="margin:10px 0 0;font-size:13px;">Нууц үгээ мартсан бол <a href="${escapeHtml(forgotUrl)}" style="color:#ea580c;">энд дарж сэргээнэ үү</a>.</p>` : ""}`)
 
   const steps = `
@@ -197,7 +398,7 @@ export async function sendInviteEmail(params: {
 
   await sendEmail({
     to: email,
-    subject: `${companyName} таныг MStaffing дээрх багтаа нэмлээ`,
+    subject: `MStaffing: «${safeSubjectName(companyName)}» таныг багтаа нэмлээ`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #f0f0f0; border-radius: 12px;">
         <h2 style="color: #f97316; text-align: center;">МSTAFFING</h2>
@@ -208,7 +409,7 @@ export async function sendInviteEmail(params: {
         ${steps}
         ${button}
         ${rows ? `<p style="margin-bottom: 4px;">Танд олгосон эрх:</p><ul style="margin-top: 0; padding-left: 20px;">${rows}</ul>` : ""}
-        <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">Хэрэв та энэ компанийг танихгүй бол энэ имэйлийг үл тоомсорлоорой. Нууц үгээ хэнд ч бүү дамжуулаарай.</p>
+        <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">Хэрэв та энэ компанийг танихгүй бол энэ имэйлийг үл тоомсорлоорой. Нууц үгээ хэнд ч бүү дамжуулаарай. MStaffing таны нууц үг, банкны мэдээллийг утсаар эсвэл имэйлээр хэзээ ч асуухгүй.</p>
       </div>
     `,
   })

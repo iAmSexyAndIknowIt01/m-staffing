@@ -16,7 +16,7 @@ import {
   minutesUntil,
 } from "@/lib/loginLock"
 import { getClientIp } from "@/lib/clientIp"
-import { INVITE_TTL_DAYS, isTempPasswordExpired } from "@/lib/teamServer"
+import { INVITE_TTL_DAYS, isInviteExpired, syncTeamSeats } from "@/lib/teamServer"
 
 async function getLockStatus(email: string, ip: string | null): Promise<LockStatus> {
   const since = new Date(Date.now() - LOCK_WINDOW_MS).toISOString()
@@ -154,18 +154,27 @@ export async function POST(req: Request) {
           .eq("user_id", userId)
           .maybeSingle()
         if (membershipError) console.error("LOGIN_MEMBER_LOOKUP_ERROR:", membershipError)
+        // Багцын хязгаараас хэтэрсэн, хүлээх хугацаа нь өнгөрсөн гишүүнийг нэвтрэхээс өмнө хаана
+        if (membership && membership.status !== "disabled") {
+          try {
+            const { autoDisabledIds } = await syncTeamSeats(membership.company_id)
+            if (autoDisabledIds.includes(membership.id)) membership.status = "disabled"
+          } catch (seatErr) {
+            console.error("LOGIN_TEAM_SEAT_SYNC_ERROR:", seatErr)
+          }
+        }
         if (membership?.status === "disabled") {
           await authClient.auth.signOut()
           return NextResponse.json(
-            { message: "Таны багийн гишүүний эрхийг компанийн эзэн түр хаасан байна." },
+            { message: "Таны багийн гишүүний эрх идэвхгүй байна (компанийн эзэн түр хаасан эсвэл багцын хэрэглэгчийн хязгаар). Компанийн эзэнтэйгээ холбогдоно уу." },
             { status: 403 }
           )
         }
-        if (membership && isTempPasswordExpired(membership)) {
+        if (membership && isInviteExpired(membership)) {
           await authClient.auth.signOut()
           return NextResponse.json(
             {
-              message: `Нэг удаагийн нууц үгийн хугацаа (${INVITE_TTL_DAYS} хоног) дууссан байна. Компанийн эзнээс урилгыг дахин илгээхийг хүснэ үү.`,
+              message: `Урилгын хугацаа (${INVITE_TTL_DAYS} хоног) дууссан байна. Компанийн эзнээс урилгыг дахин илгээхийг хүснэ үү.`,
             },
             { status: 403 }
           )

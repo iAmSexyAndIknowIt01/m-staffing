@@ -5,6 +5,7 @@ import { TOKEN_COSTS, chargeJobCredit, formatTokens, getEffectiveSubscription } 
 import { isPartTime, jobFormErrors, jobPostError } from "@/lib/jobPost"
 import { compactSchedule, toSchedule } from "@/lib/weeklySchedule"
 import { isJobStatus, planStatusChange } from "@/lib/jobLifecycle"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 // ==========================================
 // 1. СҮДЭРЛЭХ / ХАРАХ ХЭСЭГ (GET)
@@ -175,6 +176,7 @@ export async function PUT(
       throw error
     }
 
+    await logCompanyActivity(session, "job.update", id)
     return NextResponse.json(
       { success: true, message: "Ажлын байр амжилттай шинэчлэгдлээ.", data },
       { status: 200 }

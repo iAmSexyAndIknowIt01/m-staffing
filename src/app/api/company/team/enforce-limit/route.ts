@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server"
 import { supabase } from "@/lib/supabase"
+import { getSession } from "@/lib/session"
 import {
   MEMBER_COLUMNS,
   excessMembers,
   forbidden,
   getOwnerCompanyId,
   getTeamLimit,
+  logCompanyActivity,
   seatHolders,
   toClientMember,
   type CompanyMemberRow,
@@ -48,6 +50,9 @@ export async function POST(req: Request) {
       .eq("company_id", companyId)
       .in("id", ids)
     if (updateError) throw updateError
+
+    await supabase.from("mt_company").update({ team_over_limit_since: null }).eq("id", companyId)
+    await logCompanyActivity(await getSession(), "team.update", null, { disabled: ids.length, reason: "plan_limit" })
 
     const updated = rows.map((r) => (ids.includes(r.id) ? { ...r, status: "disabled" as const } : r))
     return NextResponse.json({

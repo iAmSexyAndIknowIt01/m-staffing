@@ -9,6 +9,8 @@ import {
   serverError,
   unauthorized,
 } from "@/lib/employeeContractServer"
+import { logCompanyActivity } from "@/lib/teamServer"
+import { getSession } from "@/lib/session"
 
 export const revalidate = 0
 
@@ -68,6 +70,7 @@ export async function POST(request: Request) {
       if (draftError) console.error("Draft cleanup error:", draftError.message)
     }
 
+    await logCompanyActivity(await getSession(), "employee_contract.create", String(data.id))
     return NextResponse.json({ id: data.id }, { status: 201 })
   } catch (error) {
     console.error("POST employee contract error:", error)

@@ -12,6 +12,7 @@ import {
 } from "@/lib/contracts"
 import { CONTRACT_COLUMNS, contractLink, logContractEvent, normalizeContract, sendContractMail } from "@/lib/contractServer"
 import type { Contract } from "@/types/contract"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 export const revalidate = 0
 
@@ -92,6 +93,7 @@ export async function PUT(request: Request, { params }: RouteParams) {
 
     await logContractEvent(id, "company", companyId, "edit")
 
+    await logCompanyActivity(session, "contract.update", id)
     return NextResponse.json({ success: true, data: normalizeContract(data as unknown as Contract) })
   } catch (error) {
     console.error("Company Contract Update Error:", error)
@@ -205,6 +207,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       )
     }
 
+    await logCompanyActivity(session, "contract.update", id)
     return NextResponse.json({ success: true, data: normalizeContract(data as unknown as Contract) })
   } catch (error) {
     console.error("Company Contract Action Error:", error)

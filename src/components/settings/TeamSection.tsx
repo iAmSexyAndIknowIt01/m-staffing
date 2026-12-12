@@ -8,7 +8,8 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Check,
-  Copy,
+  ChevronDown,
+  History,
   KeyRound,
   Loader2,
   MailCheck,
@@ -61,7 +62,7 @@ export function overLimitMembers(members: TeamMember[], extra: number): TeamMemb
 
 function statusBadge(m: TeamMember) {
   if (m.status === "disabled") return { label: "Түр хаасан", cls: "bg-slate-100 text-slate-600 border-slate-200" }
-  if (m.inviteExpired) return { label: "Түр нууц үгийн хугацаа дууссан", cls: "bg-rose-50 text-rose-700 border-rose-100" }
+  if (m.inviteExpired) return { label: "Урилгын хугацаа дууссан", cls: "bg-rose-50 text-rose-700 border-rose-100" }
   if (m.status === "active" && m.pendingPassword) return { label: "Нууц үгээ тохируулаагүй", cls: "bg-amber-50 text-amber-700 border-amber-100" }
   if (m.status === "active") return { label: "Идэвхтэй", cls: "bg-emerald-50 text-emerald-700 border-emerald-100" }
   return { label: "Нэвтэрч ороогүй", cls: "bg-amber-50 text-amber-700 border-amber-100" }
@@ -70,9 +71,8 @@ function statusBadge(m: TeamMember) {
 // Урилга / дахин илгээсний үр дүн: түр нууц үгийг эзэнд нэг л удаа харуулна
 export interface InviteResult {
   email: string
-  tempPassword: string | null
-  loginUrl: string | null
   emailSent: boolean
+  validDays: number
 }
 
 // Гишүүний эрхийг товч chip-ээр: «Ажлын зар · Х З Ү»
@@ -99,19 +99,12 @@ function PermissionChips({ perms }: { perms: TeamPermissions }) {
   )
 }
 
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
 export default function TeamSection() {
   const [members, setMembers] = useState<TeamMember[]>([])
   const [limit, setLimit] = useState<TeamLimitInfo | null>(null)
   const [enforcing, setEnforcing] = useState(false)
+  const [graceUntil, setGraceUntil] = useState<string | null>(null)
+  const [autoDisabledCount, setAutoDisabledCount] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<{ mode: "invite" } | { mode: "edit"; member: TeamMember } | null>(null)
@@ -133,6 +126,8 @@ export default function TeamSection() {
         if (cancelled) return
         setMembers(result.members)
         setLimit(result.limit)
+        setGraceUntil(result.graceUntil ?? null)
+        setAutoDisabledCount(result.autoDisabledIds?.length ?? 0)
         setError(null)
       })
       .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Сүлжээний алдаа гарлаа."))
@@ -183,6 +178,7 @@ export default function TeamSection() {
       }
       setMembers(result.members)
       if (result.limit) setLimit(result.limit)
+      setGraceUntil(null)
     } catch (err) {
       await showAlert(err instanceof Error ? err.message : "Алдаа гарлаа.", { tone: "error" })
     } finally {
@@ -211,7 +207,7 @@ export default function TeamSection() {
     const result = await request(m.id, { method: "POST" })
     if (!result) return
     replace(result.member)
-    setInviteResult({ email: m.email, tempPassword: result.tempPassword, loginUrl: result.loginUrl, emailSent: result.emailSent })
+    setInviteResult({ email: m.email, emailSent: result.emailSent, validDays: result.validDays ?? 7 })
   }
 
   const setStatus = async (m: TeamMember, status: "active" | "disabled") => {
@@ -235,7 +231,7 @@ export default function TeamSection() {
   const remove = async (m: TeamMember) => {
     const ok = await showConfirm(
       m.status === "invited"
-        ? "Илгээсэн нэг удаагийн нууц үг хүчингүй болно."
+        ? "Илгээсэн нэвтрэх мэдээлэл хүчингүй болно."
         : "Гишүүн компанийн мэдээлэлд хандах эрхээ шууд алдана.",
       {
         title: m.status === "invited" ? "Урилгыг цуцлах уу?" : "Гишүүнийг багаас хасах уу?",
@@ -289,6 +285,13 @@ export default function TeamSection() {
         </div>
       )}
 
+      {!loading && !error && autoDisabledCount > 0 && (
+        <p role="status" className="mx-5 mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          Багцын хязгаараас хэтэрсэн тул хамгийн сүүлд нэмэгдсэн {autoDisabledCount} гишүүнийг автоматаар идэвхгүй болголоо. Том
+          багцад шилжсэний дараа дахин идэвхжүүлж болно.
+        </p>
+      )}
+
       {!loading && !error && excess.length > 0 && limit && (
         <div role="alert" className="m-5 mb-0 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <div className="flex items-start gap-2">
@@ -299,6 +302,12 @@ export default function TeamSection() {
                 «{limit.planName}» {extra === 0 ? "зөвхөн админ эрхтэй" : `админаас гадна ${extra} хэрэглэгчийн эрхтэй`}.
                 Багцад тааруулахын тулд хамгийн сүүлд нэмэгдсэн дараах гишүүд идэвхгүй болно:
               </p>
+              {graceUntil && (
+                <p className="font-semibold">
+                  {formatDate(graceUntil)}-ний дотор шийдвэрлэхгүй бол эдгээр гишүүд автоматаар идэвхгүй болно. Та өөр гишүүнийг
+                  түр хааж эсвэл хасаж, аль гишүүнээ үлдээхээ өөрөө сонгож болно.
+                </p>
+              )}
               <ul className="list-disc pl-5">
                 {excess.map((m) => (
                   <li key={m.id} className="break-all">{m.fullName ? `${m.fullName} (${m.email})` : m.email}</li>
@@ -409,13 +418,13 @@ export default function TeamSection() {
                     </button>
                     {menuId === m.id && (
                       <div role="menu" className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg animate-in fade-in zoom-in-95">
-                        {m.pendingPassword && m.status !== "disabled" && (
+                        {m.status === "active" && m.pendingPassword && (
                           <MenuItem icon={KeyRound} label="Шинэ түр нууц үг илгээх" onClick={() => resend(m)} />
                         )}
-                        {m.status === "invited" && !m.pendingPassword && (
-                          <MenuItem icon={Send} label="Нэвтрэх заавар дахин илгээх" onClick={() => resend(m)} />
+                        {m.status === "invited" && (
+                          <MenuItem icon={Send} label="Урилга дахин илгээх" onClick={() => resend(m)} />
                         )}
-                        {m.status === "active" && (
+                        {m.status !== "disabled" && (
                           <MenuItem icon={PauseCircle} label="Түр хаах" onClick={() => setStatus(m, "disabled")} />
                         )}
                         {m.status === "disabled" && !full && (
@@ -439,9 +448,11 @@ export default function TeamSection() {
 
       {!loading && !error && members.length > 0 && (
         <p className="border-t border-gray-100 px-5 sm:px-6 py-3 text-xs text-gray-500">
-          {used} / {extra} хэрэглэгчийн эрх ашиглаж байна{members.length > used ? ` · ${members.length - used} түр хаасан` : ""}
+          {extra === 0 ? `${used} идэвхтэй гишүүн · багц зөвхөн админ эрхтэй` : `${used} / ${extra} хэрэглэгчийн эрх ашиглаж байна`}{members.length > used ? ` · ${members.length - used} түр хаасан` : ""}
         </p>
       )}
+
+      {!loading && !error && members.length > 0 && <ActivityLog />}
 
       {dialog && (
         <MemberDialog
@@ -532,7 +543,7 @@ function MemberDialog({
         result.member,
         member
           ? undefined
-          : { email: result.member.email, tempPassword: result.tempPassword, loginUrl: result.loginUrl, emailSent: result.emailSent }
+          : { email: result.member.email, emailSent: result.emailSent, validDays: result.validDays ?? 7 }
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : "Хадгалахад алдаа гарлаа.")
@@ -624,31 +635,13 @@ function MemberDialog({
 
 
 function InviteResultDialog({ result, onClose }: { result: InviteResult; onClose: () => void }) {
-  const [copied, setCopied] = useState<"password" | "all" | null>(null)
-  const { email, tempPassword, loginUrl, emailSent } = result
+  const { email, emailSent, validDays } = result
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose()
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
   }, [onClose])
-
-  const message = [
-    "MStaffing-д нэвтрэх мэдээлэл:",
-    loginUrl ? `Холбоос: ${loginUrl}` : null,
-    `Имэйл: ${email}`,
-    tempPassword ? `Нэг удаагийн нууц үг: ${tempPassword}` : "Нууц үг: энэ имэйлээр бүртгүүлсэн өөрийн нууц үг",
-    "«Ажил олгогч» сонгож нэвтэрнэ." + (tempPassword ? " Анх нэвтрэхэд өөрийн нууц үгээ тохируулна." : ""),
-  ]
-    .filter(Boolean)
-    .join("\n")
-
-  const copy = async (kind: "password" | "all") => {
-    if (await copyText(kind === "password" ? tempPassword ?? "" : message)) {
-      setCopied(kind)
-      setTimeout(() => setCopied(null), 2000)
-    }
-  }
 
   return createPortal(
     <div
@@ -668,12 +661,19 @@ function InviteResultDialog({ result, onClose }: { result: InviteResult; onClose
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="invite-result-title" className="text-lg font-bold text-slate-900">
-              {emailSent ? "Урилга илгээгдлээ" : "Гишүүн нэмэгдсэн, имэйл очсонгүй"}
+              {emailSent ? "Урилга илгээгдлээ" : "Урилгын имэйл очсонгүй"}
             </h2>
             <p className="text-sm text-slate-500">
-              {emailSent
-                ? <>Нэвтрэх мэдээллийг <b className="text-slate-700 break-all">{email}</b> хаяг руу илгээлээ.</>
-                : "Доорх нэвтрэх мэдээллийг гишүүндээ өөрөө дамжуулна уу."}
+              {emailSent ? (
+                <>
+                  Нэвтрэх мэдээлэл <b className="text-slate-700 break-all">{email}</b> хаяг руу илгээгдлээ.
+                </>
+              ) : (
+                <>
+                  <b className="text-slate-700 break-all">{email}</b> хаяг руу имэйл илгээж чадсангүй. Хэсэг хугацааны дараа гишүүний
+                  цэснээс «Урилга дахин илгээх»-ийг дарна уу.
+                </>
+              )}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Хаах" className="grid h-9 w-9 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600">
@@ -681,52 +681,14 @@ function InviteResultDialog({ result, onClose }: { result: InviteResult; onClose
           </button>
         </div>
 
-        <div className="space-y-4 px-5 sm:px-6 py-5">
-          <dl className="space-y-3 rounded-2xl border border-orange-100 bg-orange-50/60 p-4 text-sm">
-            <div>
-              <dt className="text-slate-500">Имэйл</dt>
-              <dd className="font-semibold text-slate-900 break-all">{email}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">{tempPassword ? "Нэг удаагийн нууц үг" : "Нууц үг"}</dt>
-              {tempPassword ? (
-                <dd className="mt-1 flex items-center gap-2">
-                  <code className="rounded-lg border border-dashed border-orange-300 bg-white px-3 py-1.5 font-mono text-base font-bold tracking-wider text-slate-900">
-                    {tempPassword}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => copy("password")}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100"
-                  >
-                    {copied === "password" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied === "password" ? "Хуулсан" : "Хуулах"}
-                  </button>
-                </dd>
-              ) : (
-                <dd className="font-medium text-slate-700">
-                  Энэ имэйлээр MStaffing-д бүртгэл байгаа тул гишүүн <b>өөрийн нууц үгээрээ</b> нэвтэрнэ.
-                </dd>
-              )}
-            </div>
-          </dl>
+        <ul className="space-y-1.5 px-5 sm:px-6 py-5 text-sm text-slate-600">
+          <li>• Гишүүн имэйлдээ ирсэн мэдээллээр «Ажил олгогч» сонгож нэвтэрнэ.</li>
+          <li>• Шинэ хэрэглэгч бол нэг удаагийн нууц үг очих бөгөөд анх нэвтрэхдээ өөрийн нууц үгийг тохируулна.</li>
+          <li>• Аюулгүй байдлын үүднээс нууц үгийг зөвхөн гишүүний имэйлд илгээдэг, танд харагдахгүй.</li>
+          <li>• Урилга {validDays} хоног хүчинтэй.</li>
+        </ul>
 
-          <ul className="space-y-1.5 text-sm text-slate-600">
-            <li>• Гишүүн «Ажил олгогч» сонгож дээрх имэйл, нууц үгээр нэвтэрнэ.</li>
-            {tempPassword && <li>• Анх нэвтрэхэд өөрийн нууц үгийг заавал шинээр тохируулна.</li>}
-            {tempPassword && <li>• Түр нууц үг 7 хоног хүчинтэй. Энэ цонхыг хаасны дараа дахин харагдахгүй.</li>}
-          </ul>
-        </div>
-
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 px-5 sm:px-6 py-4 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={() => copy("all")}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            {copied === "all" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied === "all" ? "Хуулсан" : "Нэвтрэх мэдээлэл хуулах"}
-          </button>
+        <div className="flex justify-end border-t border-slate-100 px-5 sm:px-6 py-4">
           <button
             type="button"
             onClick={onClose}
@@ -738,5 +700,110 @@ function InviteResultDialog({ result, onClose }: { result: InviteResult; onClose
       </div>
     </div>,
     document.body
+  )
+}
+
+function formatDate(iso: string) {
+  const d = new Date(iso)
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  "job.create": "ажлын зар нийтэлсэн",
+  "job.update": "ажлын зар зассан",
+  "job.delete": "ажлын зар устгасан",
+  "job.renew": "ажлын зар сунгасан",
+  "applicant.status": "анкетын төлөв өөрчилсөн",
+  "staff.contact": "ажилтны холбоо барих мэдээлэл нээсэн (М токен)",
+  "contract.create": "цахим гэрээ үүсгэсэн",
+  "contract.update": "цахим гэрээ шинэчилсэн",
+  "employee_contract.create": "ажилтны гэрээ нэмсэн",
+  "profile.update": "компанийн профайл зассан",
+  "billing.upgrade": "багц худалдан авах хүсэлт илгээсэн",
+  "team.invite": "багийн гишүүн урьсан",
+  "team.update": "багийн гишүүний эрх/төлөв өөрчилсөн",
+  "team.remove": "багийн гишүүн хассан",
+}
+
+interface ActivityItem {
+  id: string
+  actor: string
+  actorEmail: string
+  isOwner: boolean
+  action: string
+  details: Record<string, unknown>
+  createdAt: string
+}
+
+function detailText(a: ActivityItem): string {
+  const d = a.details
+  if (typeof d.title === "string") return `«${d.title}»`
+  if (typeof d.email === "string") return d.email
+  return ""
+}
+
+// Хэн (админ эсвэл аль гишүүн) компанийн нэрийн өмнөөс юу хийснийг харуулна
+function ActivityLog() {
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<ActivityItem[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || items) return
+    let cancelled = false
+    fetch("/api/company/team/activity?limit=30", { cache: "no-store" })
+      .then(async (res) => {
+        const result = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(result.error || "Үйлдлийн түүхийг ачаалж чадсангүй.")
+        if (!cancelled) setItems(result.items)
+      })
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Алдаа гарлаа."))
+    return () => {
+      cancelled = true
+    }
+  }, [open, items])
+
+  return (
+    <div className="border-t border-gray-100">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-5 sm:px-6 py-3 text-left text-sm font-semibold text-gray-700 hover:bg-gray-50"
+      >
+        <History className="h-4 w-4 text-gray-400" /> Үйлдлийн түүх
+        <span className="font-normal text-gray-400">· хэн юу хийсэн</span>
+        <ChevronDown className={`ml-auto h-4 w-4 text-gray-400 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="px-5 sm:px-6 pb-4">
+          {error ? (
+            <p className="text-sm text-rose-600">{error}</p>
+          ) : !items ? (
+            <p className="flex items-center gap-2 text-sm text-gray-500">
+              <Loader2 className="h-4 w-4 animate-spin" /> Ачаалж байна…
+            </p>
+          ) : items.length === 0 ? (
+            <p className="text-sm text-gray-500">Одоогоор бүртгэгдсэн үйлдэл алга.</p>
+          ) : (
+            <ul className="space-y-2">
+              {items.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span className={`font-semibold ${a.isOwner ? "text-orange-700" : "text-gray-900"}`} title={a.actorEmail}>
+                    {a.actor}
+                  </span>
+                  <span className="text-gray-600">
+                    {ACTION_LABELS[a.action] ?? a.action} {detailText(a)}
+                  </span>
+                  <time className="ml-auto text-xs text-gray-400" dateTime={a.createdAt}>
+                    {new Date(a.createdAt).toLocaleString("mn-MN", { dateStyle: "short", timeStyle: "short" })}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
   )
 }

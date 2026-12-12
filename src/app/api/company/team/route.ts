@@ -4,8 +4,14 @@ import { normalizeEmail } from "@/lib/authCode"
 import { getSession } from "@/lib/session"
 import { getAppOrigin } from "@/lib/url"
 import { hasAnyPermission, normalizePermissions } from "@/lib/teamPermissions"
+import { isRateLimited, recordRateEvent } from "@/lib/rateLimit"
 import {
   MAX_TEAM_MEMBERS,
+  INVITES_PER_COMPANY_PER_DAY,
+  INVITES_PER_EMAIL_PER_DAY,
+  INVITE_TTL_DAYS,
+  logCompanyActivity,
+  syncTeamSeats,
   cleanName,
   toClientMember,
   MEMBER_COLUMNS,
@@ -31,22 +37,15 @@ export async function GET() {
     const companyId = await getOwnerCompanyId()
     if (!companyId) return forbidden()
 
-    const [{ data, error }, limit] = await Promise.all([
-      supabase
-        .from("mt_company_member")
-        .select(MEMBER_COLUMNS)
-        .eq("company_id", companyId)
-        .order("created_at", { ascending: true }),
-      getTeamLimit(companyId),
-    ])
-    if (error) throw error
-
-    const rows = data as CompanyMemberRow[]
+    const { rows, limit, excess, graceUntil, autoDisabledIds } = await syncTeamSeats(companyId)
     return NextResponse.json({
       members: rows.map(toClientMember),
       limit: { ...limit, used: seatHolders(rows).length },
       // Багц багассан бол идэвхгүй болгох шаардлагатай гишүүд (сүүлд нэмсэнээс нь)
-      excessIds: excessMembers(rows, limit.extra).map((r) => r.id),
+      excessIds: excess.map((r) => r.id),
+      // Энэ хугацаанд эзэн шийдээгүй бол дээрх гишүүд автоматаар идэвхгүй болно
+      graceUntil,
+      autoDisabledIds,
     })
   } catch (err) {
     console.error("TEAM_LIST_ERROR:", err)
@@ -73,11 +72,29 @@ export async function POST(req: Request) {
     if (email === session?.email?.toLowerCase()) {
       return NextResponse.json({ error: "Өөрийгөө гишүүнээр урих боломжгүй." }, { status: 400 })
     }
-    if (await isCompanyOwnerEmail(email)) {
+
+    // Давтамжийн хязгаар: дурын хаяг руу спам, мөн имэйл бүртгэлтэй эсэхийг давтан тандахаас сэргийлнэ
+    const day = 24 * 60 * 60 * 1000
+    if (
+      (await isRateLimited("team_invite", companyId, INVITES_PER_COMPANY_PER_DAY, day)) ||
+      (await isRateLimited("team_invite_email", email, INVITES_PER_EMAIL_PER_DAY, day))
+    ) {
       return NextResponse.json(
-        { error: "Энэ имэйл ажил олгогчийн бүртгэлтэй тул багийн гишүүнээр урих боломжгүй. Өөр имэйл ашиглана уу." },
+        { error: "Өнөөдөр хэт олон урилга илгээсэн байна. Маргааш дахин оролдоно уу.", code: "RATE_LIMIT" },
+        { status: 429 }
+      )
+    }
+
+    // Ажил олгогчийн бүртгэлтэй эсвэл өөр компанийн гишүүн бол ижил ерөнхий хариу өгнө —
+    // аль нь болох нь (хэний бүртгэл ямар төрлийнх) ил гарахгүй.
+    const unavailable = () =>
+      NextResponse.json(
+        { error: "Энэ имэйлийг багт нэмэх боломжгүй байна. Өөр имэйл ашиглана уу.", code: "EMAIL_UNAVAILABLE" },
         { status: 409 }
       )
+    if (await isCompanyOwnerEmail(email)) {
+      await recordRateEvent("team_invite", companyId)
+      return unavailable()
     }
 
     const [{ data: companyRows, error: countError }, { data: existingRows, error: elsewhereError }, limit] = await Promise.all([
@@ -98,10 +115,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Энэ имэйлтэй гишүүн аль хэдийн багт байна." }, { status: 409 })
     }
     if (existingRows?.length) {
-      return NextResponse.json(
-        { error: "Энэ имэйл өөр компанийн багийн гишүүн байна. Нэг хүн зөвхөн нэг компанийн багт байх боломжтой." },
-        { status: 409 }
-      )
+      await recordRateEvent("team_invite", companyId)
+      return unavailable()
     }
 
     // Энэ имэйлээр MStaffing-д бүртгэл байгаа эсэх (ж: ажил хайгч, багаас хасагдсан гишүүн).
@@ -138,10 +153,23 @@ export async function POST(req: Request) {
         status: "invited",
         user_id: userId,
         must_change_password: createdUser,
-        invite_expires_at: createdUser ? tempPasswordExpiry() : null,
+        // Хоёр төрлийн урилгад ижил хугацаа (эзэнд ялгаагүй харагдана)
+        invite_expires_at: tempPasswordExpiry(),
       })
       .select(MEMBER_COLUMNS)
       .single()
+
+    if (!error) {
+      // Зэрэг илгээсэн урилгаар хязгаар давсан эсэхийг нэмсний дараа дахин шалгана:
+      // хамгийн сүүлд нэмэгдсэн мөр хязгаараас хэтэрвэл буцааж устгана.
+      const { data: after } = await supabase.from("mt_company_member").select("id, status, created_at").eq("company_id", companyId)
+      const inserted = data as CompanyMemberRow
+      if (after && excessMembers(after, limit.extra).some((r) => r.id === inserted.id)) {
+        await supabase.from("mt_company_member").delete().eq("id", inserted.id)
+        if (createdUser) await supabase.auth.admin.deleteUser(userId)
+        return NextResponse.json({ error: seatLimitMessage(limit), code: "SEAT_LIMIT" }, { status: 403 })
+      }
+    }
 
     if (error) {
       // Гишүүн болж чадаагүй тул шинээр үүсгэсэн бүртгэлийг буцааж устгана
@@ -149,14 +177,12 @@ export async function POST(req: Request) {
         const { error: cleanupError } = await supabase.auth.admin.deleteUser(userId)
         if (cleanupError) console.error("TEAM_INVITE_CLEANUP_ERROR:", cleanupError)
       }
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "Энэ имэйлтэй гишүүн аль хэдийн байна, эсвэл өөр компанийн багт бүртгэлтэй байна." },
-          { status: 409 }
-        )
-      }
+      if (error.code === "23505") return unavailable()
       throw error
     }
+
+    await Promise.all([recordRateEvent("team_invite", companyId), recordRateEvent("team_invite_email", email)])
+    await logCompanyActivity(session, "team.invite", (data as CompanyMemberRow).id, { email })
 
     const origin = getAppOrigin(req)
     let emailSent = true
@@ -175,10 +201,11 @@ export async function POST(req: Request) {
       emailSent = false
     }
 
-    // Түр нууц үгийг эзэнд нэг л удаа харуулна (имэйл очоогүй үед гараар дамжуулах боломжтой).
-    // DB-д хадгалагдахгүй.
+    // Түр нууц үгийг эзэнд буцаахгүй: зөвхөн гишүүний имэйлд очно.
+    // - эзэн гишүүний нэрийн өмнөөс нэвтэрч нууц үгийг нь тохируулж чадахгүй;
+    // - имэйл MStaffing-д бүртгэлтэй эсэх (түр нууц үг үүссэн эсэх) хариунаас мэдэгдэхгүй.
     return NextResponse.json(
-      { member: toClientMember(data as CompanyMemberRow), tempPassword, loginUrl: loginUrl(origin), emailSent },
+      { member: toClientMember(data as CompanyMemberRow), emailSent, validDays: INVITE_TTL_DAYS },
       { status: 201, headers: { "Cache-Control": "no-store" } }
     )
   } catch (err) {

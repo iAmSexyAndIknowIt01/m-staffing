@@ -39,6 +39,9 @@ export async function loadMemberAccess(
   memberId: string
 ): Promise<{ permissions: TeamPermissions; fullName: string | null; mustChangePassword: boolean } | null> {
   const { supabase } = await import("@/lib/supabase")
+  // Багц багассаны дараах хүлээх хугацаа өнгөрсөн бол илүүдэл гишүүдийг идэвхгүй болгоно (10 мин тутам)
+  const { syncTeamSeatsThrottled } = await import("@/lib/teamServer")
+  await syncTeamSeatsThrottled(companyId)
   const { data, error } = await supabase
     .from("mt_company_member")
     .select("permissions, full_name, must_change_password")

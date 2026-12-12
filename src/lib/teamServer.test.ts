@@ -4,7 +4,7 @@ vi.mock("@/lib/session", () => ({ getSession: async () => null }))
 vi.mock("@/lib/supabase", () => ({ supabase: {} }))
 vi.mock("@/lib/mailer", () => ({ sendEmail: async () => {}, escapeHtml: (s: string) => s }))
 
-const { generateTempPassword, isTempPasswordExpired, excessMembers, seatHolders } = await import("@/lib/teamServer")
+const { generateTempPassword, isInviteExpired, safeSubjectName, excessMembers, seatHolders } = await import("@/lib/teamServer")
 const { extraMembersFor, teamSeatsLabel } = await import("@/lib/planCatalog")
 const { validateNewPassword } = await import("@/lib/password")
 
@@ -24,14 +24,30 @@ describe("generateTempPassword", () => {
   })
 })
 
-describe("isTempPasswordExpired", () => {
+describe("isInviteExpired", () => {
   const past = new Date(Date.now() - 1000).toISOString()
   const future = new Date(Date.now() + 60_000).toISOString()
   test("түр нууц үгтэй гишүүнд л хугацаа үйлчилнэ", () => {
-    expect(isTempPasswordExpired({ must_change_password: true, invite_expires_at: past })).toBe(true)
-    expect(isTempPasswordExpired({ must_change_password: true, invite_expires_at: null })).toBe(true)
-    expect(isTempPasswordExpired({ must_change_password: true, invite_expires_at: future })).toBe(false)
-    expect(isTempPasswordExpired({ must_change_password: false, invite_expires_at: past })).toBe(false)
+    expect(isInviteExpired({ must_change_password: true, invite_expires_at: past })).toBe(true)
+    expect(isInviteExpired({ must_change_password: true, invite_expires_at: null })).toBe(true)
+    expect(isInviteExpired({ must_change_password: true, invite_expires_at: future })).toBe(false)
+    expect(isInviteExpired({ must_change_password: false, invite_expires_at: past })).toBe(false)
+  })
+
+  test("өөрийн бүртгэлтэй хүний урилга ч мөн адил хугацаатай (эзэнд ялгаагүй)", () => {
+    expect(isInviteExpired({ status: "invited", must_change_password: false, invite_expires_at: past })).toBe(true)
+    expect(isInviteExpired({ status: "invited", must_change_password: false, invite_expires_at: future })).toBe(false)
+    expect(isInviteExpired({ status: "active", must_change_password: false, invite_expires_at: past })).toBe(false)
+    // хуучин мөр: хугацаагүй урилга
+    expect(isInviteExpired({ status: "invited", must_change_password: false, invite_expires_at: null })).toBe(false)
+  })
+})
+
+describe("safeSubjectName", () => {
+  test("мөр шилжилт, удирдлагын тэмдэгтийг хасаж богиносгоно", () => {
+    expect(safeSubjectName("Acme\r\nBcc: x@y.mn")).toBe("Acme Bcc: x@y.mn")
+    expect(safeSubjectName("   ")).toBe("Компани")
+    expect(safeSubjectName("А".repeat(100))).toHaveLength(58)
   })
 })
 
