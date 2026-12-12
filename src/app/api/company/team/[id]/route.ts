@@ -7,6 +7,9 @@ import {
   cleanName,
   forbidden,
   generateTempPassword,
+  getTeamLimit,
+  seatHolders,
+  seatLimitMessage,
   getCompanyName,
   getOwnerCompanyId,
   loginUrl,
@@ -58,6 +61,17 @@ export async function PATCH(req: Request, { params }: Params) {
       }
       if (member.status === "invited") {
         return NextResponse.json({ error: "Анх нэвтэрч ороогүй гишүүний төлөвийг өөрчлөх боломжгүй." }, { status: 400 })
+      }
+      if (body.status === "active" && member.status === "disabled") {
+        // Дахин идэвхжүүлэхэд багцын хэрэглэгчийн хязгаарыг шалгана
+        const [{ data: rows, error: rowsError }, limit] = await Promise.all([
+          supabase.from("mt_company_member").select("status").eq("company_id", companyId),
+          getTeamLimit(companyId),
+        ])
+        if (rowsError) throw rowsError
+        if (seatHolders(rows ?? []).length >= limit.extra) {
+          return NextResponse.json({ error: seatLimitMessage(limit), code: "SEAT_LIMIT" }, { status: 403 })
+        }
       }
       update.status = body.status
     }

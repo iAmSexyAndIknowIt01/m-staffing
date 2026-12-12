@@ -1,9 +1,12 @@
 "use client"
 
 import { useEffect, useState, type FormEvent } from "react"
+import Link from "next/link"
 import { createPortal } from "react-dom"
 import {
   AlertCircle,
+  AlertTriangle,
+  ArrowUpRight,
   Check,
   Copy,
   KeyRound,
@@ -37,6 +40,23 @@ export interface TeamMember {
   inviteExpired: boolean
   invitedAt: string
   joinedAt: string | null
+  createdAt: string
+}
+
+// Багцаас хамаарсан нэмэлт хэрэглэгчийн хязгаар (админыг тооцохгүй)
+export interface TeamLimitInfo {
+  planType: "free" | "starter" | "standard" | "premium"
+  planName: string
+  extra: number
+  used: number
+}
+
+// Хязгаараас хэтэрсэн, хамгийн сүүлд нэмэгдсэн гишүүд (сервер дээрх excessMembers-тэй ижил дүрэм)
+export function overLimitMembers(members: TeamMember[], extra: number): TeamMember[] {
+  const holders = members
+    .filter((m) => m.status !== "disabled")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return holders.slice(0, Math.max(0, holders.length - extra))
 }
 
 function statusBadge(m: TeamMember) {
@@ -90,7 +110,8 @@ async function copyText(text: string) {
 
 export default function TeamSection() {
   const [members, setMembers] = useState<TeamMember[]>([])
-  const [max, setMax] = useState(20)
+  const [limit, setLimit] = useState<TeamLimitInfo | null>(null)
+  const [enforcing, setEnforcing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<{ mode: "invite" } | { mode: "edit"; member: TeamMember } | null>(null)
@@ -111,7 +132,7 @@ export default function TeamSection() {
       .then((result) => {
         if (cancelled) return
         setMembers(result.members)
-        setMax(result.max)
+        setLimit(result.limit)
         setError(null)
       })
       .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Сүлжээний алдаа гарлаа."))
@@ -127,6 +148,47 @@ export default function TeamSection() {
     document.addEventListener("click", close)
     return () => document.removeEventListener("click", close)
   }, [menuId])
+
+  const extra = limit?.extra ?? 0
+  const used = members.filter((m) => m.status !== "disabled").length
+  const excess = limit ? overLimitMembers(members, extra) : []
+  const full = !!limit && used >= extra
+
+  const enforceLimit = async () => {
+    if (!limit || excess.length === 0) return
+    const names = excess.map((m) => m.fullName || m.email)
+    const ok = await showConfirm(
+      `Таны «${limit.planName}» ${extra === 0 ? "зөвхөн админ эрхтэй" : `админаас гадна ${extra} хэрэглэгчийн эрхтэй`}. ` +
+        `Хамгийн сүүлд нэмэгдсэн ${excess.length} гишүүн идэвхгүй болж, системд нэвтрэх боломжгүй болно. ` +
+        "Тэднийг устгахгүй — том багцад шилжсэний дараа дахин идэвхжүүлж болно.",
+      {
+        title: `${excess.length} гишүүнийг идэвхгүй болгох уу?`,
+        confirmLabel: "Идэвхгүй болгох",
+        danger: true,
+        subject: { name: names[0], details: names.slice(1) },
+      }
+    )
+    if (!ok) return
+    setEnforcing(true)
+    try {
+      const res = await fetch("/api/company/team/enforce-limit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: excess.map((m) => m.id) }),
+      })
+      const result = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        if (result.code === "STALE") setReloadKey((k) => k + 1)
+        throw new Error(result.error || "Алдаа гарлаа.")
+      }
+      setMembers(result.members)
+      if (result.limit) setLimit(result.limit)
+    } catch (err) {
+      await showAlert(err instanceof Error ? err.message : "Алдаа гарлаа.", { tone: "error" })
+    } finally {
+      setEnforcing(false)
+    }
+  }
 
   const replace = (m: TeamMember) => setMembers((list) => list.map((x) => (x.id === m.id ? m : x)))
 
@@ -205,12 +267,67 @@ export default function TeamSection() {
         <button
           type="button"
           onClick={() => setDialog({ mode: "invite" })}
-          disabled={loading || members.length >= max}
+          disabled={loading || !limit || full}
+          title={full ? "Багцын хэрэглэгчийн хязгаарт хүрсэн" : undefined}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-orange-500/20 transition hover:bg-orange-600 disabled:opacity-50"
         >
           <UserPlus className="h-4 w-4" /> Гишүүн урих
         </button>
       </header>
+
+      {!loading && !error && limit && (
+        <div className="flex flex-col gap-2 border-b border-gray-100 bg-gray-50/60 px-5 sm:px-6 py-3 text-sm sm:flex-row sm:items-center">
+          <p className="text-gray-600">
+            <span className="font-semibold text-gray-900">{limit.planName}</span> ·{" "}
+            {extra === 0 ? "зөвхөн админ" : <>админ + <b className="text-gray-900">{used}</b> / {extra} хэрэглэгч</>}
+          </p>
+          {limit.planType !== "premium" && (
+            <Link href="/dashboard/company/billing" className="inline-flex items-center gap-1 font-semibold text-orange-600 hover:text-orange-700 sm:ml-auto">
+              Багц ахиулах <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && excess.length > 0 && limit && (
+        <div role="alert" className="m-5 mb-0 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="font-semibold">Багийн гишүүд таны багцын хязгаараас {excess.length}-оор илүү байна</p>
+              <p>
+                «{limit.planName}» {extra === 0 ? "зөвхөн админ эрхтэй" : `админаас гадна ${extra} хэрэглэгчийн эрхтэй`}.
+                Багцад тааруулахын тулд хамгийн сүүлд нэмэгдсэн дараах гишүүд идэвхгүй болно:
+              </p>
+              <ul className="list-disc pl-5">
+                {excess.map((m) => (
+                  <li key={m.id} className="break-all">{m.fullName ? `${m.fullName} (${m.email})` : m.email}</li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={enforceLimit}
+                  disabled={enforcing}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                >
+                  {enforcing && <Loader2 className="h-4 w-4 animate-spin" />} Зөвшөөрч, идэвхгүй болгох
+                </button>
+                <Link href="/dashboard/company/billing" className="inline-flex items-center rounded-xl border border-amber-300 px-4 py-2 font-semibold text-amber-800 hover:bg-amber-100">
+                  Багц ахиулах
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && full && excess.length === 0 && members.length > 0 && extra > 0 && (
+        <p className="mx-5 mt-5 rounded-xl border border-orange-100 bg-orange-50 px-4 py-3 text-sm text-orange-800">
+          Хэрэглэгчийн эрх дүүрсэн байна («{limit?.planName}»). Шинэ гишүүн нэмэхийн тулд багцаа ахиулах эсвэл
+          одоогийн гишүүнээ түр хааж / хасна уу.
+        </p>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 px-6 py-10 text-sm text-gray-500">
@@ -227,10 +344,25 @@ export default function TeamSection() {
         <div className="px-6 py-10 text-center">
           <ShieldCheck className="mx-auto h-10 w-10 text-orange-300" />
           <p className="mt-3 font-semibold text-gray-800">Одоогоор багийн гишүүн алга</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
-            HR, менежер зэрэг хамт ажиллагсдаа урьж, зар нийтлэх, анкет хянах ажлаа хуваарилаарай. Нэг имэйл, нууц үгээ
-            хуваалцах шаардлагагүй.
-          </p>
+          {extra === 0 ? (
+            <>
+              <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
+                Таны одоогийн багц зөвхөн админ эрхтэй. <b>Стандарт</b> багцаар админаас гадна 2, <b>Премиум</b> багцаар 4
+                хүртэл хамт ажиллагсдаа нэмж болно.
+              </p>
+              <Link
+                href="/dashboard/company/billing"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-600"
+              >
+                Багцууд харах <ArrowUpRight className="h-4 w-4" />
+              </Link>
+            </>
+          ) : (
+            <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
+              HR, менежер зэрэг хамт ажиллагсдаа урьж, зар нийтлэх, анкет хянах ажлаа хуваарилаарай. Нэг имэйл, нууц үгээ
+              хуваалцах шаардлагагүй.
+            </p>
+          )}
         </div>
       ) : (
         <ul className="divide-y divide-gray-100">
@@ -286,7 +418,7 @@ export default function TeamSection() {
                         {m.status === "active" && (
                           <MenuItem icon={PauseCircle} label="Түр хаах" onClick={() => setStatus(m, "disabled")} />
                         )}
-                        {m.status === "disabled" && (
+                        {m.status === "disabled" && !full && (
                           <MenuItem icon={PlayCircle} label="Дахин идэвхжүүлэх" onClick={() => setStatus(m, "active")} />
                         )}
                         <MenuItem
@@ -307,7 +439,7 @@ export default function TeamSection() {
 
       {!loading && !error && members.length > 0 && (
         <p className="border-t border-gray-100 px-5 sm:px-6 py-3 text-xs text-gray-500">
-          {members.length} / {max} гишүүн
+          {used} / {extra} хэрэглэгчийн эрх ашиглаж байна{members.length > used ? ` · ${members.length - used} түр хаасан` : ""}
         </p>
       )}
 

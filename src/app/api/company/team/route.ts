@@ -10,8 +10,12 @@ import {
   toClientMember,
   MEMBER_COLUMNS,
   findAuthUserIdByEmail,
+  excessMembers,
   forbidden,
   generateTempPassword,
+  getTeamLimit,
+  seatHolders,
+  seatLimitMessage,
   getCompanyName,
   getOwnerCompanyId,
   isCompanyOwnerEmail,
@@ -27,14 +31,23 @@ export async function GET() {
     const companyId = await getOwnerCompanyId()
     if (!companyId) return forbidden()
 
-    const { data, error } = await supabase
-      .from("mt_company_member")
-      .select(MEMBER_COLUMNS)
-      .eq("company_id", companyId)
-      .order("invited_at", { ascending: true })
+    const [{ data, error }, limit] = await Promise.all([
+      supabase
+        .from("mt_company_member")
+        .select(MEMBER_COLUMNS)
+        .eq("company_id", companyId)
+        .order("created_at", { ascending: true }),
+      getTeamLimit(companyId),
+    ])
     if (error) throw error
 
-    return NextResponse.json({ members: (data as CompanyMemberRow[]).map(toClientMember), max: MAX_TEAM_MEMBERS })
+    const rows = data as CompanyMemberRow[]
+    return NextResponse.json({
+      members: rows.map(toClientMember),
+      limit: { ...limit, used: seatHolders(rows).length },
+      // Багц багассан бол идэвхгүй болгох шаардлагатай гишүүд (сүүлд нэмсэнээс нь)
+      excessIds: excessMembers(rows, limit.extra).map((r) => r.id),
+    })
   } catch (err) {
     console.error("TEAM_LIST_ERROR:", err)
     return NextResponse.json({ error: "Багийн гишүүдийг ачаалж чадсангүй." }, { status: 500 })
@@ -67,13 +80,18 @@ export async function POST(req: Request) {
       )
     }
 
-    const [{ count, error: countError }, { data: existingRows, error: elsewhereError }] = await Promise.all([
-      supabase.from("mt_company_member").select("id", { count: "exact", head: true }).eq("company_id", companyId),
+    const [{ data: companyRows, error: countError }, { data: existingRows, error: elsewhereError }, limit] = await Promise.all([
+      supabase.from("mt_company_member").select("status").eq("company_id", companyId),
       supabase.from("mt_company_member").select("company_id").eq("email", email).limit(2),
+      getTeamLimit(companyId),
     ])
     if (countError) throw countError
+    const count = companyRows?.length ?? 0
+    if (seatHolders(companyRows ?? []).length >= limit.extra) {
+      return NextResponse.json({ error: seatLimitMessage(limit), code: "SEAT_LIMIT" }, { status: 403 })
+    }
     if (elsewhereError) throw elsewhereError
-    if ((count ?? 0) >= MAX_TEAM_MEMBERS) {
+    if (count >= MAX_TEAM_MEMBERS) {
       return NextResponse.json({ error: `Багт хамгийн ихдээ ${MAX_TEAM_MEMBERS} гишүүн нэмэх боломжтой.` }, { status: 400 })
     }
     if (existingRows?.some((r) => r.company_id === companyId)) {

@@ -1,7 +1,7 @@
 "use client"
 
 import type { CSSProperties } from "react"
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, Coins, FileText, Receipt, RotateCcw, Send, Sparkles } from "lucide-react"
+import { AlertTriangle, ArrowLeft, Check, ChevronRight, Coins, FileText, Receipt, RotateCcw, Send, Sparkles, Users } from "lucide-react"
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import TokenIntroModal, { hasSeenTokenIntro } from "@/components/company/billing/TokenIntroModal"
@@ -26,6 +26,7 @@ import {
   formatTokens,
   priceForAction,
   pricePerThousandTokens,
+  teamSeatsLabel,
   type PaidPlanType,
   type TokenAction,
 } from "@/lib/planCatalog"
@@ -352,6 +353,10 @@ export default function BillingPage() {
                     <dd className="text-xs text-gray-400">нийт ≈ {actionsFor(plan.tokens, "contact_unlock")} хүсэлт</dd>
                   </div>
                 </dl>
+
+                <p className="mt-3 flex items-center justify-center gap-1.5 rounded-2xl bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-700">
+                  <Users className="h-4 w-4" aria-hidden="true" /> {teamSeatsLabel(plan.id)}
+                </p>
 
                 {canBuy && <button
                   onClick={() => setPurchasePlan({ id: plan.id, name: plan.name, tokens: plan.tokens, price: plan.price })}

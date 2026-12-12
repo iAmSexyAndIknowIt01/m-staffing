@@ -4,7 +4,8 @@ vi.mock("@/lib/session", () => ({ getSession: async () => null }))
 vi.mock("@/lib/supabase", () => ({ supabase: {} }))
 vi.mock("@/lib/mailer", () => ({ sendEmail: async () => {}, escapeHtml: (s: string) => s }))
 
-const { generateTempPassword, isTempPasswordExpired } = await import("@/lib/teamServer")
+const { generateTempPassword, isTempPasswordExpired, excessMembers, seatHolders } = await import("@/lib/teamServer")
+const { extraMembersFor, teamSeatsLabel } = await import("@/lib/planCatalog")
 const { validateNewPassword } = await import("@/lib/password")
 
 describe("generateTempPassword", () => {
@@ -31,5 +32,39 @@ describe("isTempPasswordExpired", () => {
     expect(isTempPasswordExpired({ must_change_password: true, invite_expires_at: null })).toBe(true)
     expect(isTempPasswordExpired({ must_change_password: true, invite_expires_at: future })).toBe(false)
     expect(isTempPasswordExpired({ must_change_password: false, invite_expires_at: past })).toBe(false)
+  })
+})
+
+describe("багцын хэрэглэгчийн хязгаар", () => {
+  test("M багц/туршилт: зөвхөн админ, Стандарт: +2, Премиум: +4", () => {
+    expect(extraMembersFor("free")).toBe(0)
+    expect(extraMembersFor("starter")).toBe(0)
+    expect(extraMembersFor("standard")).toBe(2)
+    expect(extraMembersFor("premium")).toBe(4)
+    expect(teamSeatsLabel("starter")).toBe("Зөвхөн админ")
+    expect(teamSeatsLabel("premium")).toBe("Админ + 4 хэрэглэгч")
+  })
+
+  const rows = [
+    { id: "a", status: "active" as const, created_at: "2026-01-01T00:00:00Z" },
+    { id: "b", status: "active" as const, created_at: "2026-02-01T00:00:00Z" },
+    { id: "c", status: "disabled" as const, created_at: "2026-03-01T00:00:00Z" },
+    { id: "d", status: "invited" as const, created_at: "2026-04-01T00:00:00Z" },
+  ]
+
+  test("түр хаасан гишүүн суудал эзлэхгүй", () => {
+    expect(seatHolders(rows).map((r) => r.id)).toEqual(["a", "b", "d"])
+  })
+
+  test("Премиум → Стандарт: хамгийн сүүлд нэмсэн 1 гишүүн илүүдэнэ", () => {
+    expect(excessMembers(rows, 2).map((r) => r.id)).toEqual(["d"])
+  })
+
+  test("Премиум → M багц: бүх идэвхтэй гишүүн илүүдэнэ, сүүлд нэмсэнээс нь эхлэн", () => {
+    expect(excessMembers(rows, 0).map((r) => r.id)).toEqual(["d", "b", "a"])
+  })
+
+  test("хязгаарт багтвал илүүдэлгүй", () => {
+    expect(excessMembers(rows, 4)).toEqual([])
   })
 })

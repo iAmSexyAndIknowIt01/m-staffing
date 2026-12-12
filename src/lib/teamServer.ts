@@ -3,6 +3,8 @@ import { NextResponse } from "next/server"
 import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { escapeHtml, sendEmail } from "@/lib/mailer"
+import { getEffectiveSubscription } from "@/lib/plans"
+import { PLANS, extraMembersFor, type PlanType } from "@/lib/planCatalog"
 import { TEAM_ACTION_LABELS, TEAM_ACTIONS, TEAM_MODULES, normalizePermissions, type TeamPermissions } from "@/lib/teamPermissions"
 
 // Багийн гишүүдийн сервер талын туслахууд (зөвхөн API route-оос)
@@ -11,7 +13,7 @@ export const INVITE_TTL_DAYS = 7
 export const MAX_TEAM_MEMBERS = 20
 
 export const MEMBER_COLUMNS =
-  "id, email, full_name, permissions, status, invited_at, joined_at, invite_expires_at, user_id, must_change_password"
+  "id, email, full_name, permissions, status, invited_at, joined_at, invite_expires_at, user_id, must_change_password, created_at"
 
 export type MemberStatus = "invited" | "active" | "disabled"
 
@@ -26,6 +28,7 @@ export interface CompanyMemberRow {
   invite_expires_at: string | null
   user_id: string | null
   must_change_password: boolean
+  created_at: string
 }
 
 export function isTempPasswordExpired(row: Pick<CompanyMemberRow, "must_change_password" | "invite_expires_at">) {
@@ -44,8 +47,43 @@ export function toClientMember(row: CompanyMemberRow) {
     pendingPassword: row.must_change_password,
     inviteExpired: isTempPasswordExpired(row),
     invitedAt: row.invited_at,
+    createdAt: row.created_at,
     joinedAt: row.joined_at,
   }
+}
+
+// ---- Багцаас хамаарах хэрэглэгчийн хязгаар ----
+// М багц: зөвхөн админ, Стандарт: админ + 2, Премиум: админ + 4 (planCatalog.TEAM_SEATS).
+// Багцын хугацаа дууссан бол «Туршилтын эрх» (зөвхөн админ) гэж үзнэ.
+
+export interface TeamLimit {
+  planType: PlanType
+  planName: string
+  // Админаас гадна нэмж болох гишүүний тоо
+  extra: number
+}
+
+export async function getTeamLimit(companyId: string): Promise<TeamLimit> {
+  const sub = await getEffectiveSubscription(companyId)
+  const planType: PlanType = sub.status === "expired" ? "free" : sub.planType
+  return { planType, planName: PLANS[planType].name, extra: extraMembersFor(planType) }
+}
+
+// Хэрэглэгчийн суудал эзэлж буй гишүүд (түр хаагдсан нь тооцогдохгүй, урилга хүлээж буй нь тооцогдоно)
+export function seatHolders<T extends Pick<CompanyMemberRow, "status">>(rows: T[]): T[] {
+  return rows.filter((r) => r.status !== "disabled")
+}
+
+// Багцын хязгаараас хэтэрсэн гишүүд: хамгийн сүүлд нэмсэнээс нь эхлэн
+export function excessMembers<T extends Pick<CompanyMemberRow, "status" | "created_at">>(rows: T[], extra: number): T[] {
+  const holders = seatHolders(rows).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  return holders.slice(0, Math.max(0, holders.length - extra))
+}
+
+export function seatLimitMessage(limit: TeamLimit): string {
+  return limit.extra === 0
+    ? `Таны ${limit.planName} зөвхөн админ эрхтэй. Стандарт багцад (админ + 2) эсвэл Премиум багцад (админ + 4) шилжиж хэрэглэгч нэмнэ үү.`
+    : `Таны ${limit.planName} админаас гадна ${limit.extra} хэрэглэгч нэмэх боломжтой бөгөөд хязгаартаа хүрсэн байна. Илүү олон хэрэглэгч нэмэхийн тулд том багцад шилжинэ үү.`
 }
 
 export function cleanName(value: unknown): string | null {
