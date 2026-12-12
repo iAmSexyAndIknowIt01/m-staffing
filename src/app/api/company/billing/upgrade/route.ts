@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase"
 import { randomInt } from "crypto"
 import { PLANS, isPaidPlanType } from "@/lib/plans"
 import { parsePaging } from "@/lib/paging"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 const INVOICE_NUMBER_REGEX = /^MSTAFF-\d{6}$/
 
@@ -133,6 +134,7 @@ export async function POST(req: Request) {
 
     if (invoiceError) throw invoiceError
 
+    await logCompanyActivity(session, "billing.upgrade", invoiceNumber, { plan: plan_type })
     return NextResponse.json({ success: true, message: "Амжилттай хадгалагдлаа." })
 
   } catch (error) {

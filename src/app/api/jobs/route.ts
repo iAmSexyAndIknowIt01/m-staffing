@@ -6,6 +6,7 @@ import { isPartTime, jobFormErrors, jobPostError } from "@/lib/jobPost"
 import { compactSchedule, toSchedule } from "@/lib/weeklySchedule"
 import { JOB_POST_DAYS } from "@/lib/jobLifecycle"
 import { notifyJobOffer } from "@/lib/notifications"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 // ==========================================
 // 1. ШИНЭ АЖИЛ НЭМЭХ (POST)
@@ -97,6 +98,7 @@ export async function POST(request: Request) {
       )
     }
 
+    await logCompanyActivity(session, "job.create", created?.id ? String(created.id) : null, { title: created?.title })
     return NextResponse.json(
       { success: true, message: "Ажлын байр амжилттай зарлагдлаа.", data },
       { status: 201 }

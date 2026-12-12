@@ -40,6 +40,25 @@ export const TOKEN_ACTION_LABELS: Record<TokenAction, string> = {
   contact_unlock: "Ажилтанд хүсэлт илгээх",
 }
 
+// Багц бүрээр системийг ашиглах хэрэглэгчийн нийт тоо (компанийн админыг оролцуулаад).
+// Админаас гадна нэмэх боломжтой багийн гишүүн = TEAM_SEATS - 1.
+export const TEAM_SEATS: Record<PlanType, number> = {
+  free: 1,
+  starter: 1,
+  standard: 3,
+  premium: 5,
+}
+
+export function extraMembersFor(plan: PlanType): number {
+  return Math.max(0, TEAM_SEATS[plan] - 1)
+}
+
+// «Админ + 2 хэрэглэгч» / «Зөвхөн админ»
+export function teamSeatsLabel(plan: PlanType): string {
+  const extra = extraMembersFor(plan)
+  return extra === 0 ? "Зөвхөн админ" : `Админ + ${extra} хэрэглэгч`
+}
+
 export const PAID_PLAN_TYPES: PaidPlanType[] = ["starter", "standard", "premium"]
 
 // Төлбөртэй багцын хүчинтэй хугацаа (хоног)

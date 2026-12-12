@@ -17,6 +17,7 @@ import {
 } from "@/lib/employeeContracts"
 import { ContractThumb, ProgressBar, StatusBadge } from "./ContractBits"
 import ContractDrafts from "./ContractDrafts"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 const BASE = "/dashboard/company/employee-contracts"
 
@@ -58,6 +59,8 @@ function StatCard({ label, value, icon, tone, active, onClick }: {
 
 // Компанийн ажилтнуудтай байгуулсан гэрээний жагсаалт
 export default function EmployeeContractList() {
+  // Багийн гишүүн «Гэрээ · шинээр үүсгэх» эрхгүй бол нэмэх товч, ноорог харагдахгүй
+  const canCreate = useCompanyAccess().can("employeeContracts", "create")
   const [contracts, setContracts] = useState<ListItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState("")
@@ -112,12 +115,12 @@ export default function EmployeeContractList() {
   if (contracts.length === 0) {
     return (
       <div className="space-y-5">
-        <ContractDrafts />
+        {canCreate && <ContractDrafts />}
         <EmptyState
         illustration="folder"
         title="Бүртгэсэн гэрээ алга байна"
         description="Ажилтантай байгуулсан гэрээгээ зургаар нь хуулж, ажилтны үндсэн мэдээллийн хамт нэг дор хадгална уу."
-        action={{ label: "Эхний гэрээгээ нэмэх", href: `${BASE}/new` }}
+        action={canCreate ? { label: "Эхний гэрээгээ нэмэх", href: `${BASE}/new` } : undefined}
         />
       </div>
     )
@@ -150,7 +153,7 @@ export default function EmployeeContractList() {
         </div>
       )}
 
-      <ContractDrafts />
+      {canCreate && <ContractDrafts />}
 
       {/* Хайлт, эрэмбэ, нэмэх */}
       <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
@@ -178,9 +181,9 @@ export default function EmployeeContractList() {
           >
             {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <Link href={`${BASE}/new`} className="shrink-0 inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-sm font-semibold text-white shadow-sm transition">
+          {canCreate && <Link href={`${BASE}/new`} className="shrink-0 inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-sm font-semibold text-white shadow-sm transition">
             <Plus className="w-4 h-4" /> Гэрээ нэмэх
-          </Link>
+          </Link>}
         </div>
       </div>
 

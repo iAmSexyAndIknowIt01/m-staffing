@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase" // Supabase client импортлох
 import { one } from "@/lib/relation"
 import { canCompanySetStatus, type JobRequestStatus } from "@/lib/jobRequest"
 import { appLink, sendNotice } from "@/lib/notifications"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 // Ажил хайгчид илгээх имэйлийн агуулга (төлөв бүрээр)
 const STATUS_NOTICE: Partial<Record<JobRequestStatus, { subject: string; line: string }>> = {
@@ -132,6 +133,7 @@ export async function PUT(request: Request) {
       })
     }
 
+    await logCompanyActivity(session, "applicant.status", String(checkData.id), { status })
     return NextResponse.json({ success: true, message: "Төлөв амжилттай шинэчлэгдлээ" })
   } catch (error) {
     console.error("Update Status Error:", error)

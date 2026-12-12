@@ -20,13 +20,16 @@ const GENERIC_SENT_MESSAGE =
 const INVALID_CODE_MESSAGE = "Код буруу эсвэл хугацаа нь дууссан байна. Дахин код авна уу."
 
 async function findUserIdByEmail(email: string): Promise<string | null> {
-  const [staff, company] = await Promise.all([
+  const [staff, company, member] = await Promise.all([
     supabase.from("mt_staff").select("id").eq("email", email).maybeSingle(),
     supabase.from("mt_company").select("id").eq("email", email).maybeSingle(),
+    // Компанийн багийн гишүүн (өөрийн нэвтрэх бүртгэлтэй)
+    supabase.from("mt_company_member").select("user_id").eq("email", email).not("user_id", "is", null).limit(1),
   ])
   if (staff.error) throw staff.error
   if (company.error) throw company.error
-  return staff.data?.id ?? company.data?.id ?? null
+  if (member.error) console.error("PASSWORD_RESET_MEMBER_LOOKUP_ERROR:", member.error)
+  return staff.data?.id ?? company.data?.id ?? member.data?.[0]?.user_id ?? null
 }
 
 // -------------------------------------------------------------
@@ -214,6 +217,12 @@ export async function PUT(req: Request) {
         .upsert({ user_id: latest.user_id, revoked_before: new Date().toISOString() }, { onConflict: "user_id" }),
       supabase.from("auth_login_attempts").delete().eq("email", email),
       supabase.from("password_reset_codes").delete().eq("email", email),
+      // Багийн гишүүн түр нууц үгийн оронд имэйлээр баталгаажуулж өөрийн нууц үгээ тохирууллаа
+      supabase
+        .from("mt_company_member")
+        .update({ must_change_password: false, invite_expires_at: null, updated_at: new Date().toISOString() })
+        .eq("user_id", latest.user_id)
+        .eq("must_change_password", true),
     ])
     for (const { error } of results) {
       if (error) console.error("PASSWORD_RESET_CLEANUP_ERROR:", error)

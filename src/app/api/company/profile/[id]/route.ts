@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { parseCompanyProfile } from "@/lib/companyProfile"
 import { getCompanyActiveJobs } from "@/lib/companyJobs"
+import { can } from "@/lib/teamPermissions"
 
 interface RouteParams {
   params: Promise<{ id: string }>
@@ -30,7 +31,8 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     }
 
     // Хэрэв үзэж буй хэрэглэгч нь энэ компанийн эзэн мөн бол фронтод засах эрхийг (isOwner) олгоно
-    const isOwner = currentUserId === id && userRole === "company"
+    // (багийн гишүүн бол «Компанийн профайл · засах» эрхтэй үед)
+    const isOwner = currentUserId === id && userRole === "company" && can(session?.permissions, "profile", "edit")
 
     // Нээлттэй зарууд — татаж чадаагүй ч профайлыг харуулна
     const jobs = data ? await getCompanyActiveJobs(id).catch((err) => {

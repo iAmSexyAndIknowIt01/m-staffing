@@ -1,7 +1,7 @@
 "use client"
 
 import type { CSSProperties } from "react"
-import { AlertTriangle, ArrowLeft, Check, ChevronRight, Coins, FileText, Receipt, RotateCcw, Send, Sparkles } from "lucide-react"
+import { AlertTriangle, ArrowLeft, Check, ChevronRight, Coins, FileText, Receipt, RotateCcw, Send, Sparkles, Users } from "lucide-react"
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import TokenIntroModal, { hasSeenTokenIntro } from "@/components/company/billing/TokenIntroModal"
@@ -26,12 +26,14 @@ import {
   formatTokens,
   priceForAction,
   pricePerThousandTokens,
+  teamSeatsLabel,
   type PaidPlanType,
   type TokenAction,
 } from "@/lib/planCatalog"
 import { EXPIRY_WARNING_DAYS, LOT_SOURCE_LABELS, daysUntilExpiry, isLotActive, type TokenLot } from "@/lib/tokenLots"
 import { CARD_HOVER } from "@/lib/cardMotion"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 // Billing хуудсанд харуулах сүүлийн мөрийн тоо (бүгдийг дэлгэрэнгүй хуудсаас)
 const PREVIEW_ROWS = 10
@@ -84,6 +86,8 @@ function lotDateLabel(lot: TokenLot) {
 type HistoryTab = "usage" | "invoices"
 
 export default function BillingPage() {
+  // Багийн гишүүн «Төлбөр, багц · шинээр үүсгэх» эрхгүй бол худалдан авах товч харагдахгүй
+  const canBuy = useCompanyAccess().can("billing", "create")
   const [sub, setSub] = useState<SubscriptionInfo | null>(null)
   const [lots, setLots] = useState<TokenLot[]>([])
   const [invoices, setInvoices] = useState<InvoiceRow[]>([])
@@ -350,14 +354,18 @@ export default function BillingPage() {
                   </div>
                 </dl>
 
-                <button
+                <p className="mt-3 flex items-center justify-center gap-1.5 rounded-2xl bg-orange-50 px-3 py-2 text-sm font-semibold text-orange-700">
+                  <Users className="h-4 w-4" aria-hidden="true" /> {teamSeatsLabel(plan.id)}
+                </p>
+
+                {canBuy && <button
                   onClick={() => setPurchasePlan({ id: plan.id, name: plan.name, tokens: plan.tokens, price: plan.price })}
                   className={`mt-6 w-full h-12 rounded-xl font-semibold text-sm transition active:scale-[0.98] ${
                     popular ? "bg-orange-600 text-white hover:bg-orange-700 shadow-md shadow-orange-600/20" : "bg-slate-900 text-white hover:bg-slate-800"
                   }`}
                 >
                   Худалдаж авах
-                </button>
+                </button>}
               </div>
             )
           })}

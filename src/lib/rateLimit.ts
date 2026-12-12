@@ -3,7 +3,7 @@ import { supabase } from "@/lib/supabase"
 // auth_rate_limits хүснэгтэд суурилсан энгийн хязгаарлалт (имэйл код илгээх г.м.).
 // Хүснэгт ажиллахгүй (migration ажиллаагүй) үед үйлдлийг хаахгүй — нэг л удаа анхааруулна.
 
-export type RateAction = "mail_code"
+export type RateAction = "mail_code" | "team_invite" | "team_invite_email"
 
 // Нэг IP-ээс цагт илгээх имэйл кодын дээд тоо (бүртгэл + нууц үг сэргээх нийлээд)
 export const MAIL_CODE_MAX_PER_IP = 10

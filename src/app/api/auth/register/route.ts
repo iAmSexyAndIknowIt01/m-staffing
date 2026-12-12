@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase"
 import { PLANS } from "@/lib/plans"
 import { validateNewPassword } from "@/lib/password"
 import { isCyrillicName, normalizeName } from "@/lib/mongolianName"
+import { findAuthUserIdByEmail } from "@/lib/teamServer"
 
 // mailAuth PUT-ээр баталгаажсанаас хойш энэ хугацаанд бүртгэлээ дуусгах ёстой
 const VERIFIED_TTL_MS = 15 * 60 * 1000
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
 
     // 1. Supabase Auth руу бүртгэнэ. Имэйлийг манай кодоор аль хэдийн
     // баталгаажуулсан тул email_confirm: true — Supabase дахин имэйл илгээхгүй.
-    const { data, error } = await supabase.auth.admin.createUser({
+    let { data, error } = await supabase.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
@@ -74,10 +75,54 @@ export async function POST(req: Request) {
       },
     })
 
+    // Энэ имэйлээр зөвхөн компанийн багийн гишүүний бүртгэл байгаа (эсвэл багаас хасагдаад үлдсэн) бол
+    // тэр бүртгэлийг ашиглан ажил хайгч / ажил олгогчийн профайл үүсгэнэ. Имэйлийг дээр кодоор
+    // баталгаажуулсан тул нууц үгийг шинэчлэх нь аюулгүй.
+    let reusedUserId: string | null = null
+    const emailTaken = (e: { code?: string; message?: string } | null) =>
+      !!e && (e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered/i.test(e.message ?? ""))
+    if (emailTaken(error)) {
+      const existingId = await findAuthUserIdByEmail(email).catch(() => null)
+      if (existingId) {
+        const [staffRow, companyRow, membership] = await Promise.all([
+          supabase.from("mt_staff").select("id").eq("id", existingId).maybeSingle(),
+          supabase.from("mt_company").select("id").eq("id", existingId).maybeSingle(),
+          supabase.from("mt_company_member").select("id").eq("user_id", existingId).limit(1),
+        ])
+        if (!staffRow.data && !companyRow.data && !staffRow.error && !companyRow.error) {
+          if (role === "company" && membership.data?.length) {
+            return NextResponse.json(
+              {
+                message:
+                  "Энэ имэйл компанийн багийн гишүүнээр бүртгэлтэй байна. Өөр имэйл ашиглах эсвэл тухайн компанийн эзнээр багаас хасуулсны дараа бүртгүүлнэ үү.",
+              },
+              { status: 400 }
+            )
+          }
+          const { data: updated, error: updateError } = await supabase.auth.admin.updateUserById(existingId, {
+            password,
+            email_confirm: true,
+            user_metadata: { role, first_name: firstName, last_name: lastName, company_name: companyName },
+          })
+          if (!updateError && updated.user) {
+            reusedUserId = existingId
+            data = { user: updated.user }
+            error = null
+            // Шинэ нууц үгээ өөрөө тохируулсан тул түр нууц үгийн шаардлагыг цуцална
+            await supabase
+              .from("mt_company_member")
+              .update({ must_change_password: false, invite_expires_at: null })
+              .eq("user_id", existingId)
+              .eq("must_change_password", true)
+          }
+        }
+      }
+    }
+
     if (error) {
       // DB-ийн дотоод мессежийг клиент рүү дамжуулахгүй
       const message =
-        error.code === "email_exists" || error.code === "user_already_exists"
+        emailTaken(error)
           ? "Энэ имэйл хаяг бүртгэгдсэн байна."
           : error.code === "weak_password"
             ? "Нууц үг хэт сул байна. Илүү урт, нийлмэл нууц үг оруулна уу."
@@ -124,8 +169,20 @@ export async function POST(req: Request) {
         if (subError) throw subError
       }
     } catch (profileErr) {
-      const { error: rollbackError } = await supabase.auth.admin.deleteUser(user.id)
-      if (rollbackError) console.error("REGISTER_ROLLBACK_ERROR:", rollbackError)
+      if (reusedUserId) {
+        // Багийн гишүүний бүртгэлийг устгахгүй — зөвхөн шинээр нэмсэн профайлыг буцаана
+        await Promise.all([
+          supabase.from("mt_profile").delete().eq("user_id", reusedUserId),
+          supabase.from("mt_company_subscriptions").delete().eq("user_id", reusedUserId),
+        ])
+        await Promise.all([
+          supabase.from("mt_staff").delete().eq("id", reusedUserId),
+          supabase.from("mt_company").delete().eq("id", reusedUserId),
+        ])
+      } else {
+        const { error: rollbackError } = await supabase.auth.admin.deleteUser(user.id)
+        if (rollbackError) console.error("REGISTER_ROLLBACK_ERROR:", rollbackError)
+      }
       throw profileErr
     }
 
