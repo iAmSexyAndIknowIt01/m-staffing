@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { PLANS, TOKEN_COSTS, getEffectiveSubscription } from "@/lib/plans"
 import { one } from "@/lib/relation"
+import { can } from "@/lib/teamPermissions"
 
 export async function GET() {
   try {
@@ -142,8 +143,9 @@ export async function GET() {
         expiringSoon: subscriptionData.expiringSoon,
         expiresAt: subscriptionData.expiresAt ? new Date(subscriptionData.expiresAt).toLocaleDateString("mn-MN") : "Хугацаагүй"
       },
-      activeJobs,
-      recentApplicants,
+      // Багийн гишүүнд харах эрхгүй модулийн жагсаалтыг өгөхгүй (тоон үзүүлэлт хэвээр)
+      activeJobs: can(session.permissions, "jobs", "view") ? activeJobs : [],
+      recentApplicants: can(session.permissions, "applicants", "view") ? recentApplicants : [],
       // 🔥 ШИНЭЧЛЭЛТ: Зөвлөгөөнүүдийг хариултанд нэмж өгөх
       tips: tipsData || []
     })

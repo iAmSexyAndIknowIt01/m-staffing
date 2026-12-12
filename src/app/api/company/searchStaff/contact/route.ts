@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { companyCanViewStaff, unlockStaffContact } from "@/lib/staffContactAccess"
 import { TOKEN_COSTS, getEffectiveSubscription } from "@/lib/plans"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: result.error }, { status: 402 })
     }
 
+    if (result.charged) await logCompanyActivity(session, "staff.contact", staffId, { charged: result.charged })
     const [{ data: profile, error }, subscription] = await Promise.all([
       supabase.from("mt_profile").select("email, phone").eq("user_id", staffId).maybeSingle(),
       getEffectiveSubscription(session.userId),

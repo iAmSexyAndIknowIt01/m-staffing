@@ -10,6 +10,7 @@ import type { CompanyPublicJob } from "@/lib/companyJobs"
 import { getProfileCompleteness } from "@/lib/companyProfileCompleteness"
 import LoadingLayout from "@/components/common/LoadingLayout"
 import { DEFAULT_COVER, toCompanyCover } from "@/lib/companyCovers"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 interface CompanyProfileData {
   company_name: string
@@ -33,6 +34,8 @@ export default function CompanyProfilePage() {
   const isFetched = useRef(false)
 
   const [isEditMode, setIsEditMode] = useState(false)
+  // Багийн гишүүн «Компанийн профайл · засах» эрхгүй бол зөвхөн харна
+  const canEdit = useCompanyAccess().can("profile", "edit")
   const [jobs, setJobs] = useState<CompanyPublicJob[]>([])
   const [formData, setFormData] = useState<CompanyProfileData>({
     company_name: "",
@@ -184,13 +187,13 @@ export default function CompanyProfilePage() {
                   <span className="text-slate-700">{completeness.missing.join(", ")}</span>
                 </p>
               </div>
-              <button
+              {canEdit && <button
                 type="button"
                 onClick={() => setIsEditMode(true)}
                 className="shrink-0 px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 Нөхөж бөглөх
-              </button>
+              </button>}
             </div>
           </section>
         )}
@@ -208,7 +211,7 @@ export default function CompanyProfilePage() {
           jobs={jobs}
           badgesId="me"
           jobHref={(jobId) => `/dashboard/company/post-job/${jobId}/applicants`}
-          actions={
+          actions={canEdit &&
             <button
               type="button"
               onClick={() => setIsEditMode(true)}

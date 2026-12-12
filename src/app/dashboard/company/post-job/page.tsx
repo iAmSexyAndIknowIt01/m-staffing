@@ -12,6 +12,7 @@ import { showAlert, showConfirm } from "@/components/common/AppDialog"
 import { daysLeft, JOB_POST_DAYS } from "@/lib/jobLifecycle"
 import { TOKEN_COSTS, formatTokens } from "@/lib/planCatalog"
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 interface JobItem {
   id: string
@@ -80,6 +81,11 @@ function readStoredFilters(): JobFilters {
 
 export default function PostJobPage() {
   const router = useRouter()
+  // Багийн гишүүнд эрхгүй үйлдлийн товчийг харуулахгүй
+  const { can } = useCompanyAccess()
+  const canCreate = can("jobs", "create")
+  const canEdit = can("jobs", "edit")
+  const canViewApplicants = can("applicants", "view")
   const [jobs, setJobs] = useState<JobItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -350,7 +356,7 @@ export default function PostJobPage() {
   // Мөр бүрийн үйлдлийн товчнууд (хүснэгт, карт хоёуланд)
   const jobActions = (job: JobItem) => (
     <>
-      {job.applicants_count > 0 && (
+      {job.applicants_count > 0 && canViewApplicants && (
         <button
           type="button"
           onClick={() => handleViewApplicants(job.id)}
@@ -359,7 +365,7 @@ export default function PostJobPage() {
           Анкет үзэх
         </button>
       )}
-      {canRenew(job) && (
+      {canEdit && canRenew(job) && (
         <button
           type="button"
           onClick={() => handleRenew(job)}
@@ -374,12 +380,14 @@ export default function PostJobPage() {
           {job.status === "active" ? "Сунгах" : "Дахин нээх"}
         </button>
       )}
-      <Link
-        href={`/dashboard/company/post-job/edit/${job.id}`}
-        className="px-3.5 py-2 text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition whitespace-nowrap"
-      >
-        Засах
-      </Link>
+      {canEdit && (
+        <Link
+          href={`/dashboard/company/post-job/edit/${job.id}`}
+          className="px-3.5 py-2 text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition whitespace-nowrap"
+        >
+          Засах
+        </Link>
+      )}
     </>
   )
 
@@ -398,13 +406,13 @@ export default function PostJobPage() {
         </div>
         
         {/* Шинэ зар нэмэх товч (Шалгалт хийдэг болсон) */}
-        <button
+        {canCreate && <button
           onClick={handleAddNewJobClick}
           disabled={checkingApproval}
           className="w-full sm:w-auto px-6 py-3.5 bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold text-sm rounded-2xl transition-all shadow-lg shadow-orange-500/20 text-center flex items-center justify-center gap-2 cursor-pointer"
         >
           <span className="text-base">+</span> Шинэ зар нэмэх
-        </button>
+        </button>}
       </div>
 
       {/* ШҮҮЛТҮҮРИЙН ПАНЕЛЬ */}
@@ -523,9 +531,13 @@ export default function PostJobPage() {
                   {currentJobs.map((job) => (
                     <tr key={job.id} className="hover:bg-gray-50/60 transition-colors align-middle">
                       <td className="px-5 py-4 max-w-80">
-                        <Link href={`/dashboard/company/post-job/edit/${job.id}`} className="block font-bold text-gray-900 hover:text-orange-700 truncate">
-                          {job.title}
-                        </Link>
+                        {canEdit ? (
+                          <Link href={`/dashboard/company/post-job/edit/${job.id}`} className="block font-bold text-gray-900 hover:text-orange-700 truncate">
+                            {job.title}
+                          </Link>
+                        ) : (
+                          <p className="font-bold text-gray-900 truncate">{job.title}</p>
+                        )}
                         <p className="mt-0.5 text-xs text-gray-400 truncate">{getJobCategoryLabel(job.category) || "Ерөнхий"}</p>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap">
@@ -662,7 +674,7 @@ export default function PostJobPage() {
                 >
                   Бүх зарыг буцааж харах
                 </button>
-              ) : (
+              ) : canCreate && (
                 <button
                   onClick={handleAddNewJobClick}
                   className="inline-block px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition cursor-pointer"

@@ -7,10 +7,16 @@ import { Briefcase, Building2, ChevronLeft, FileSignature, FileText, LayoutDashb
 import { CONTRACTS_ENABLED } from "@/lib/features"
 import ThemeToggle from "@/components/theme/ThemeToggle"
 import { DashboardRoleContext } from "@/components/common/DashboardPageHelp"
+import { CompanyAccessProvider } from "@/components/company/CompanyAccess"
+import { navAllowed, type TeamPermissions } from "@/lib/teamPermissions"
 
 interface DashboardShellProps {
   userId: string
   userRole: string
+  // Компанийн багийн гишүүн бол эрх (эзэн, ажил хайгч бол null)
+  permissions?: TeamPermissions | null
+  memberName?: string | null
+  email?: string | null
   onLogout: () => Promise<void>
   children: React.ReactNode
 }
@@ -56,15 +62,18 @@ function CollapsedTip({ show, label }: { show: boolean; label: string }) {
   )
 }
 
-export default function DashboardShell({ userId, userRole, onLogout, children }: DashboardShellProps) {
+export default function DashboardShell({ userId, userRole, permissions = null, memberName = null, email = null, onLogout, children }: DashboardShellProps) {
   const [isCollapsed, setIsCollapsed] = useState(true)
   const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const navItems: NavItem[] = [
     { href: "/dashboard", label: "Хянах самбар", icon: LayoutDashboard },
-    ...(userRole === "staff" ? STAFF_NAV : COMPANY_NAV),
+    // Багийн гишүүнд зөвхөн харах эрхтэй хэсгүүдээ харуулна
+    ...(userRole === "staff" ? STAFF_NAV : COMPANY_NAV.filter(({ href }) => navAllowed(href, permissions))),
   ]
+  const isMember = userRole === "company" && permissions !== null
+  const roleLabel = userRole === "staff" ? "Ажил хайгч" : isMember ? "Багийн гишүүн" : "Ажил олгогч"
 
   // Дэд хуудсууд (жишээ нь /post-job/[id]/applicants) дээр ч эх цэс нь идэвхтэй харагдана
   const isActive = (href: string) =>
@@ -209,13 +218,15 @@ export default function DashboardShell({ userId, userRole, onLogout, children }:
             </div>
             {!isCollapsed && (
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-bold text-gray-800 truncate">
-                  {userRole === "staff" ? "Ажил хайгч" : "Ажил олгогч"}
-                </p>
-                <p className="text-xs text-gray-400 font-mono truncate">ID: {userId.slice(0, 10)}</p>
+                <p className="text-xs font-bold text-gray-800 truncate">{isMember ? memberName || roleLabel : roleLabel}</p>
+                {isMember ? (
+                  <p className="text-xs text-gray-400 truncate" title={email ?? undefined}>{memberName ? roleLabel : email}</p>
+                ) : (
+                  <p className="text-xs text-gray-400 font-mono truncate">ID: {userId.slice(0, 10)}</p>
+                )}
               </div>
             )}
-            <CollapsedTip show={isCollapsed} label={userRole === "staff" ? "Ажил хайгч" : "Ажил олгогч"} />
+            <CollapsedTip show={isCollapsed} label={roleLabel} />
           </div>
           <ThemeToggle
             withLabel={!isCollapsed}
@@ -236,7 +247,9 @@ export default function DashboardShell({ userId, userRole, onLogout, children }:
       {/* 3. ҮНДСЭН КОНТЕНТ */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 md:p-12 overflow-x-clip w-full flex flex-col">
         {/* Хуудасны гарчгийн хажуух «?» товч (DashboardPageHelp) эрхээр нь заавар сонгоно */}
-        <DashboardRoleContext value={userRole}>{children}</DashboardRoleContext>
+        <DashboardRoleContext value={userRole}>
+          <CompanyAccessProvider value={{ permissions, memberName, email }}>{children}</CompanyAccessProvider>
+        </DashboardRoleContext>
       </main>
 
     </div>

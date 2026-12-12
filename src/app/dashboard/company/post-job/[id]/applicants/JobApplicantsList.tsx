@@ -7,6 +7,7 @@ import { useState, useMemo } from "react"
 import { showAlert } from "@/components/common/AppDialog"
 import { confirmStatusChange } from "@/components/company/confirmApplicantAction"
 import FoalIllustration from "@/components/common/FoalIllustration"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 interface Applicant {
   id: string
@@ -39,6 +40,8 @@ export default function JobApplicantsList({ initialApplicants }: ListProps) {
   }, [applicants, statusFilter])
 
   // Анкетын төлөв өөрчлөх (Урих / Татгалзах)
+  const canEdit = useCompanyAccess().can("applicants", "edit")
+
   const handleStatusChange = async (id: string, newStatus: string) => {
     if (!(await confirmStatusChange(newStatus, applicants.find((a) => a.id === id)))) return
 
@@ -156,7 +159,7 @@ export default function JobApplicantsList({ initialApplicants }: ListProps) {
                         <Link href={`/dashboard/company/applicants/profile?${new URLSearchParams({ id: app.id, back: pathname })}`} className="text-xs font-bold bg-gray-990 text-white px-3 py-2 rounded-lg transition inline-block">
                           Дэлгэрэнгүй
                         </Link>
-                        {["new", "pending", ""].includes(currentStatus) && (
+                        {canEdit && ["new", "pending", ""].includes(currentStatus) && (
                           <>
                             <button disabled={showLoader} onClick={() => handleStatusChange(app.id, "interview")} className="text-xs font-bold bg-emerald-500 text-white px-3 py-2 rounded-lg transition disabled:opacity-50">Урих</button>
                             <button disabled={showLoader} onClick={() => handleStatusChange(app.id, "rejected")} className="text-xs font-bold bg-rose-50 text-rose-600 px-3 py-2 rounded-lg transition disabled:opacity-50">Татгалзах</button>
@@ -197,7 +200,7 @@ export default function JobApplicantsList({ initialApplicants }: ListProps) {
                     <Link href={`/dashboard/company/applicants/profile?${new URLSearchParams({ id: app.id, back: pathname })}`} className="flex-1 text-center text-xs font-bold bg-gray-950 text-white py-2 rounded-lg">
                       Үзэх
                     </Link>
-                    {["new", "pending", ""].includes(currentStatus) && (
+                    {canEdit && ["new", "pending", ""].includes(currentStatus) && (
                       <>
                         <button disabled={showLoader} onClick={() => handleStatusChange(app.id, "interview")} className="flex-1 text-center text-xs font-bold bg-emerald-500 text-white py-2 rounded-lg disabled:opacity-50">Урих</button>
                         <button disabled={showLoader} onClick={() => handleStatusChange(app.id, "rejected")} className="px-2.5 bg-rose-50 text-rose-600 py-2 rounded-lg text-xs disabled:opacity-50"><XCircle size="1em" className="inline-block shrink-0 align-[-0.125em]" aria-hidden="true" /></button>

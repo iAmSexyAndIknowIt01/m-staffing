@@ -11,6 +11,7 @@ import EmptyState from "@/components/common/EmptyState"
 import Select from "@/components/common/Select"
 import Pagination from "@/components/staff/jobs/Pagination"
 import { CARD_HOVER } from "@/lib/cardMotion"
+import { useCompanyAccess } from "@/components/company/CompanyAccess"
 
 interface Applicant {
   id: string
@@ -167,6 +168,10 @@ export default function ApplicantsList({ initialApplicants }: ApplicantsListProp
     listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
+  // Багийн гишүүн «Анкет · засах» эрхгүй бол шатыг өөрчлөх товч харагдахгүй
+  const { can } = useCompanyAccess()
+  const canEdit = can("applicants", "edit")
+
   const handleStatusChange = async (id: string, newStatus: string) => {
     if (!(await confirmStatusChange(newStatus, applicants.find((a) => a.id === id)))) return
 
@@ -226,7 +231,7 @@ export default function ApplicantsList({ initialApplicants }: ApplicantsListProp
         >
           Дэлгэрэнгүй
         </Link>
-        {status === "pending" && (
+        {canEdit && status === "pending" && (
           <>
             <button type="button" disabled={disabled} onClick={() => handleStatusChange(app.id, "interview")} className={primary}>
               {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Урих
@@ -242,7 +247,7 @@ export default function ApplicantsList({ initialApplicants }: ApplicantsListProp
             </button>
           </>
         )}
-        {status === "accepted" && (
+        {canEdit && status === "accepted" && (
           <>
             <button type="button" disabled={disabled} onClick={() => handleStatusChange(app.id, "approved")} className={primary}>
               {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Тэнцсэн
@@ -258,7 +263,7 @@ export default function ApplicantsList({ initialApplicants }: ApplicantsListProp
             </button>
           </>
         )}
-        {CONTRACTS_ENABLED && status === "approved" && (
+        {CONTRACTS_ENABLED && can("contracts", "create") && status === "approved" && (
           <button
             type="button"
             disabled={disabled}

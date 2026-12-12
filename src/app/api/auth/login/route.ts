@@ -16,6 +16,7 @@ import {
   minutesUntil,
 } from "@/lib/loginLock"
 import { getClientIp } from "@/lib/clientIp"
+import { INVITE_TTL_DAYS, isInviteExpired, syncTeamSeats } from "@/lib/teamServer"
 
 async function getLockStatus(email: string, ip: string | null): Promise<LockStatus> {
   const since = new Date(Date.now() - LOCK_WINDOW_MS).toISOString()
@@ -141,7 +142,61 @@ export async function POST(req: Request) {
     const isAdmin = isAdminEmail(userEmail)
 
     // 2. ROLE CHECK (админ бол staff/company бүртгэлгүй байж болно)
-    if (!isAdmin) {
+    // Компанийн багийн гишүүн: өөрийн бүртгэлээр нэвтэрч, компанийн нэрийн өмнөөс ажиллана
+    let memberOf: string | null = null
+    let mustChangePassword = false
+    if (!isAdmin && role === "company") {
+      const { data: owner } = await supabase.from("mt_company").select("id").eq("id", userId).maybeSingle()
+      if (!owner) {
+        const { data: membership, error: membershipError } = await supabase
+          .from("mt_company_member")
+          .select("id, company_id, status, must_change_password, invite_expires_at")
+          .eq("user_id", userId)
+          .maybeSingle()
+        if (membershipError) console.error("LOGIN_MEMBER_LOOKUP_ERROR:", membershipError)
+        // Багцын хязгаараас хэтэрсэн, хүлээх хугацаа нь өнгөрсөн гишүүнийг нэвтрэхээс өмнө хаана
+        if (membership && membership.status !== "disabled") {
+          try {
+            const { autoDisabledIds } = await syncTeamSeats(membership.company_id)
+            if (autoDisabledIds.includes(membership.id)) membership.status = "disabled"
+          } catch (seatErr) {
+            console.error("LOGIN_TEAM_SEAT_SYNC_ERROR:", seatErr)
+          }
+        }
+        if (membership?.status === "disabled") {
+          await authClient.auth.signOut()
+          return NextResponse.json(
+            { message: "Таны багийн гишүүний эрх идэвхгүй байна (компанийн эзэн түр хаасан эсвэл багцын хэрэглэгчийн хязгаар). Компанийн эзэнтэйгээ холбогдоно уу." },
+            { status: 403 }
+          )
+        }
+        if (membership && isInviteExpired(membership)) {
+          await authClient.auth.signOut()
+          return NextResponse.json(
+            {
+              message: `Урилгын хугацаа (${INVITE_TTL_DAYS} хоног) дууссан байна. Компанийн эзнээс урилгыг дахин илгээхийг хүснэ үү.`,
+            },
+            { status: 403 }
+          )
+        }
+        if (membership?.status === "invited") {
+          // Анх нэвтэрч байна — гишүүнчлэлийг идэвхжүүлнэ
+          const { error: activateError } = await supabase
+            .from("mt_company_member")
+            .update({ status: "active", joined_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq("id", membership.id)
+            .eq("status", "invited")
+          if (activateError) console.error("LOGIN_MEMBER_ACTIVATE_ERROR:", activateError)
+          else membership.status = "active"
+        }
+        if (membership?.status === "active") {
+          memberOf = membership.company_id
+          mustChangePassword = membership.must_change_password === true
+        }
+      }
+    }
+
+    if (!isAdmin && !memberOf) {
       const table = role === "staff" ? "mt_staff" : "mt_company"
       const { data: account, error: accountError } = await supabase
         .from(table)
@@ -168,11 +223,16 @@ export async function POST(req: Request) {
     // 3. SUCCESS & SET SIGNED SESSION COOKIE
     const response = NextResponse.json({
       success: true,
-      user: { id: userId, email: userEmail, role },
-      redirect: isAdmin ? "/admin/dashboard" : "/dashboard",
+      user: { id: memberOf ?? userId, email: userEmail, role },
+      redirect: isAdmin ? "/admin/dashboard" : mustChangePassword ? "/team-password" : "/dashboard",
+      mustChangePassword,
     })
 
-    const token = await createSessionToken({ userId, role, email: userEmail, isAdmin })
+    const token = await createSessionToken(
+      memberOf
+        ? { userId: memberOf, memberId: userId, role, email: userEmail, isAdmin: false }
+        : { userId, role, email: userEmail, isAdmin }
+    )
     response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions)
 
     // Хуучин гарын үсэггүй cookie-г устгана

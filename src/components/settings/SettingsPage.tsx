@@ -36,7 +36,7 @@ function Switch({ checked, onChange, labelledBy, describedBy }: { checked: boole
 
 // Ажил хайгч / ажил олгогчийн «Тохиргоо» хуудас — одоогоор «Имэйлийн тохиргоо» хэсэгтэй.
 // Сэлгэх бүрт шууд хадгална; алдаа гарвал өмнөх утга руу буцааж мэдэгдэнэ.
-export default function SettingsPage({ role }: { role: NotificationRole }) {
+export default function SettingsPage({ role, children }: { role: NotificationRole; children?: React.ReactNode }) {
   const [settings, setSettings] = useState<NotificationSettings>(DEFAULT_NOTIFICATION_SETTINGS)
   const [email, setEmail] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -207,6 +207,8 @@ export default function SettingsPage({ role }: { role: NotificationRole }) {
           </ul>
         )}
       </section>
+
+      {children}
     </div>
   )
 }

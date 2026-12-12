@@ -93,7 +93,8 @@ export default function LoginForm({ initialRole }: { initialRole: LoginRole }) {
 
       // ?next= байвал (хамгаалалттай хуудаснаас шилжиж ирсэн) тэнд нь буцаана
       const next = safeNextPath(new URLSearchParams(window.location.search).get("next"))
-      window.location.href = next ?? data.redirect
+      // Түр нууц үгтэй багийн гишүүн эхлээд өөрийн нууц үгээ тохируулна
+      window.location.href = data.mustChangePassword ? data.redirect : (next ?? data.redirect)
 
     } catch {
       setErrorMessage("Нэвтрэх үед системд алдаа гарлаа. Та дараа дахин оролдоно уу.")

@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session"
 import { supabase } from "@/lib/supabase"
 import { parseCompanyProfile } from "@/lib/companyProfile"
 import { getCompanyActiveJobs } from "@/lib/companyJobs"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 // 1. Компанийн профайл мэдээллийг авах (GET)
 export async function GET() {
@@ -60,6 +61,7 @@ export async function PUT(request: NextRequest) {
 
     if (error) throw new Error(error.message)
 
+    await logCompanyActivity(session, "profile.update", null)
     return NextResponse.json({ message: "Амжилттай шинэчлэгдлээ" })
   } catch (error) {
     console.error("PUT Company Profile Error:", error)

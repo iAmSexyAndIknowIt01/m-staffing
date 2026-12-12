@@ -7,6 +7,7 @@ import { CONTRACT_LIST_COLUMNS, logContractEvent, normalizeContract, refreshCont
 import { applyTemplate } from "@/lib/contractTemplates"
 import { getCompanyTemplate, getDefaultTemplate } from "@/lib/contractTemplateServer"
 import type { ContractTerms } from "@/types/contract"
+import { logCompanyActivity } from "@/lib/teamServer"
 
 export const revalidate = 0
 
@@ -132,6 +133,7 @@ export async function POST(request: Request) {
 
     await logContractEvent(created.id, "company", companyId, "create", template ? { template: template.name } : undefined)
 
+    await logCompanyActivity(session, "contract.create", String(created.id))
     return NextResponse.json({ success: true, data: { id: created.id } }, { status: 201 })
   } catch (error) {
     console.error("Company Contract Create Error:", error)
