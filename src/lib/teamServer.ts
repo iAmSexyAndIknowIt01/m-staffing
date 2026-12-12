@@ -248,7 +248,9 @@ export async function logCompanyActivity(
       actor_email: session.email,
       action,
       target_id: targetId ?? null,
-      details: details ?? {},
+      // Гишүүнийг хасахад auth бүртгэл устаж member_user_id null болдог — тэр үед ч гишүүний
+      // үйлдэл «Админ»-д шилжихгүйн тулд хэн хийснийг энд давхар хадгална
+      details: { ...(details ?? {}), ...(session.memberId ? { by_member: true } : {}) },
     })
     if (error) console.error("COMPANY_ACTIVITY_LOG_ERROR:", error.message)
   } catch (err) {

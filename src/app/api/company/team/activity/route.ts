@@ -24,16 +24,22 @@ export async function GET(req: Request) {
 
     const names = new Map((members ?? []).map((m) => [m.user_id, m.full_name]))
     return NextResponse.json({
-      items: (data ?? []).map((a) => ({
-        id: a.id,
-        actor: a.member_user_id ? names.get(a.member_user_id) || a.actor_email : "Админ",
-        actorEmail: a.actor_email,
-        isOwner: !a.member_user_id,
-        action: a.action,
-        targetId: a.target_id,
-        details: a.details ?? {},
-        createdAt: a.created_at,
-      })),
+      items: (data ?? []).map((a) => {
+        const { by_member: byMember, ...details } = (a.details ?? {}) as Record<string, unknown>
+        // Гишүүнийг хасахад member_user_id null болдог тул by_member-ээр давхар шалгана
+        const isOwner = !a.member_user_id && !byMember
+        return {
+          id: a.id,
+          // Багаас хасагдсан гишүүн нэрээр олдохгүй бол имэйлээр нь харуулна
+          actor: isOwner ? "Админ" : (a.member_user_id && names.get(a.member_user_id)) || a.actor_email,
+          actorEmail: a.actor_email,
+          isOwner,
+          action: a.action,
+          targetId: a.target_id,
+          details,
+          createdAt: a.created_at,
+        }
+      }),
     })
   } catch (err) {
     console.error("TEAM_ACTIVITY_ERROR:", err)
