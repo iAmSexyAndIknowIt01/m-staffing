@@ -38,7 +38,7 @@ export default function Hero() {
 
   return (
     <section className="relative px-3 sm:px-5 pt-24 md:pt-28 pb-6">
-      <div className="relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D]">
+      <div className="relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]">
         {/* BG зураг */}
         <Image
           src="/hero-ub.png"
@@ -46,11 +46,11 @@ export default function Hero() {
           fill
           priority
           sizes="(min-width: 1400px) 1400px, 100vw"
-          className="object-cover object-[70%_center] animate-ken-burns"
+          className="object-cover object-[70%_center] animate-ken-burns dark:brightness-110 dark:saturate-110"
         />
 
         {/* Зүүн талаас бараан градиент — текст уншигдахуйц, баруун тал нь зураг */}
-        <div className="absolute inset-0 bg-linear-to-r from-[#0B1230]/95 via-[#0B1230]/70 to-[#0B1230]/10" />
+        <div className="absolute inset-0 bg-linear-to-r from-[#0B1230]/95 via-[#0B1230]/70 to-[#0B1230]/10 dark:from-[#0B1230]/90 dark:via-[#0B1230]/55 dark:to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-[#0B1230]/70 to-transparent md:hidden" />
 
         {/* CONTENT */}
