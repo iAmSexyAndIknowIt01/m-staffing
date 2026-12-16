@@ -1,9 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState, type PointerEvent } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import Magnetic from "./Magnetic"
+import { hasFinePointer } from "./motion"
 
 type Role = "staff" | "company"
 
@@ -35,10 +36,24 @@ const TABS: { id: Role; label: string }[] = [
 export default function Hero() {
   const [role, setRole] = useState<Role>("staff")
   const c = CONTENT[role]
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  // Хулганыг дагах гэрэл — зөвхөн хулганатай төхөөрөмж дээр
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const el = cardRef.current
+    if (!el || e.pointerType !== "mouse" || !hasFinePointer()) return
+    const rect = el.getBoundingClientRect()
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`)
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`)
+  }
 
   return (
     <section className="relative px-3 sm:px-5 pt-24 md:pt-28 pb-6">
-      <div className="relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]">
+      <div
+        ref={cardRef}
+        onPointerMove={onPointerMove}
+        className="group/hero relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]"
+      >
         {/* BG зураг */}
         <Image
           src="/hero-ub.png"
@@ -53,13 +68,16 @@ export default function Hero() {
         <div className="absolute inset-0 bg-linear-to-r from-[#0B1230]/95 via-[#0B1230]/70 to-[#0B1230]/10 dark:from-[#0B1230]/90 dark:via-[#0B1230]/55 dark:to-transparent" />
         <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-[#0B1230]/70 to-transparent md:hidden" />
 
+        {/* Хулганыг дагах spotlight */}
+        <div className="hero-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/hero:opacity-100" />
+
         {/* CONTENT */}
         <div className="relative z-10 flex min-h-[560px] md:min-h-[640px] flex-col justify-center px-6 py-14 sm:px-12 md:px-16 lg:px-20">
           {/* Ажил хайгч / Ажил олгогч шилжүүлэгч */}
           <div
             role="group"
             aria-label="Хэн бэ?"
-            className="inline-flex w-fit gap-1 rounded-full border border-white/20 bg-white/10 p-1.5 backdrop-blur-md animate-fade-up"
+            className="glow-ring inline-flex w-fit gap-1 rounded-full border border-white/20 bg-white/10 p-1.5 backdrop-blur-md animate-fade-up"
           >
             {TABS.map((t) => (
               <button
