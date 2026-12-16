@@ -326,9 +326,26 @@ html.dark .text-shimmer-ink {
 /* Hero дээр хулганыг дагах гэрэл (--mx/--my-г JS тохируулна) */
 .hero-spotlight {
   background: radial-gradient(
-    600px circle at var(--mx, 50%) var(--my, 50%),
-    rgba(255, 140, 0, 0.18),
+    460px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 150, 40, 0.3),
     transparent 60%
+  );
+}
+
+/* Hero-гийн арын фон дээрх гэрэл: цайвар горимд бүдэг, dark горимд тод */
+.page-spotlight {
+  background: radial-gradient(
+    520px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(249, 115, 22, 0.1),
+    transparent 65%
+  );
+}
+
+:where(html.dark) .page-spotlight {
+  background: radial-gradient(
+    560px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(249, 115, 22, 0.2),
+    transparent 65%
   );
 }
 
@@ -375,7 +392,68 @@ html.dark .text-shimmer-ink {
   transform: translateX(120%) skewX(-20deg);
 }
 
+/* Hero шилжүүлэгчийн хүрээгээр эргэлдэх гэрэл */
+@property --ring-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.glow-ring {
+  position: relative;
+  isolation: isolate;
+}
+
+.glow-ring::before,
+.glow-ring::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--ring-angle),
+    transparent 0 62%,
+    rgba(251, 146, 60, 0.95) 78%,
+    #fff7ed 86%,
+    transparent 94%
+  );
+  animation: ring-spin 4s linear infinite;
+}
+
+/* Нимгэн гэрлийн шугам — зөвхөн хүрээ (mask-аар дотор талыг хасна) */
+.glow-ring::before {
+  padding: 1.5px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Хүрээний гадна зөөлөн туяа */
+.glow-ring::after {
+  z-index: -1;
+  filter: blur(10px);
+  opacity: 0.55;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  padding: 6px;
+  inset: -6px;
+}
+
+@keyframes ring-spin {
+  to {
+    --ring-angle: 360deg;
+  }
+}
+
 /* Хөдөлгөөн багасгах тохиргоотой хэрэглэгчдэд animation унтраах */
+@media (prefers-reduced-motion: reduce) {
+  .glow-ring::after {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-fade-in,
@@ -390,7 +468,8 @@ html.dark .text-shimmer-ink {
   .animate-ken-burns,
   .animate-float,
   .animate-float-slow,
-  .animate-glow {
+  .animate-glow,
+  .glow-ring::before {
     animation: none !important;
     opacity: 1 !important;
     filter: none !important;

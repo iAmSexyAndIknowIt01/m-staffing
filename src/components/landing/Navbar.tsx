@@ -56,7 +56,8 @@ export default function Navbar() {
         className={`mx-auto px-4 md:px-6 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${scrolled ? "max-w-320 pt-3" : "max-w-350 pt-4 md:pt-5"}`}
       >
         <div
-          className={`${scrolled ? "md:shadow-[0_20px_60px_rgba(0,0,0,.12)]! md:bg-white/80!" : ""} transition-all duration-500 h-16 rounded-full px-5 md:px-6 flex items-center justify-between gap-4 border border-gray-100 md:border-white/20 bg-white/95 md:bg-white/65 md:backdrop-blur-xl shadow-sm md:shadow-[0_20px_60px_rgba(255,120,0,.08)]`}
+          // Дээд хэсэгт цул, тод ирмэгтэй; гүйлгэх үед л тунгалаг + blur болно (цайвар фон дээр бүдэг харагдахгүй)
+          className={`${scrolled ? "md:bg-white/80! md:backdrop-blur-xl md:shadow-[0_10px_30px_rgba(15,27,61,.10)]" : "md:bg-white md:shadow-[0_2px_10px_rgba(15,27,61,.06)]"} transition-all duration-500 h-16 rounded-full px-5 md:px-6 flex items-center justify-between gap-4 border border-gray-100 bg-white/95 shadow-sm`}
         >
           {/* LEFT */}
           <Link

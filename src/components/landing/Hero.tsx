@@ -1,195 +1,140 @@
 "use client"
 
-import { useEffect, useRef, type PointerEvent } from "react"
+import { useRef, useState, type PointerEvent } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import Magnetic from "./Magnetic"
-import { hasFinePointer, prefersReducedMotion } from "./motion"
+import { hasFinePointer } from "./motion"
 
-// Гарчгийн мөрүүд — үг бүр тусдаа blur-оос тодорч гарна
-const headlineLines = [
-  { words: ["Хүссэн", "үедээ"] },
-  { words: ["ажилла."] },
-  { words: ["Хэдхэн", "минутанд."], accent: true },
+type Role = "staff" | "company"
+
+// Хоёр аудиторт нэг hero — шилжүүлэгчээр гарчиг, тайлбар, товч солигдоно
+const CONTENT: Record<Role, { title: string[]; accent: string; text: string; cta: string; href: string; note: string }> = {
+  staff: {
+    title: ["Завтай цагаараа"],
+    accent: "ажилла.",
+    text: "Профайлаа бөглөж, завтай өдөр, цагаа тэмдэглэ. Ажил олгогч өөрөө чамайг олно.",
+    cta: "Ажил хайх",
+    href: "/dashboard/staff/jobs",
+    note: "Ажил хайгчдад бүх үйлчилгээ 0₮",
+  },
+  company: {
+    title: ["Хэрэгтэй цагтаа"],
+    accent: "ажилтантай.",
+    text: "Хэзээ, хэдэн цагт хүн хэрэгтэйгээ сонгоод тохирох ажилтныг хайж ол.",
+    cta: "Ажилтан хайх",
+    href: "/dashboard/company/search-staff",
+    note: "Badge-аар нотлогдсон ажлын туршлага",
+  },
+}
+
+const TABS: { id: Role; label: string }[] = [
+  { id: "staff", label: "Ажил хайгч" },
+  { id: "company", label: "Ажил олгогч" },
 ]
 
-// Үг бүрийн animation delay-г урьдчилан тооцох (90ms зайтай дараалан)
-let wordCount = 0
-const headline = headlineLines.map((line) => ({
-  ...line,
-  words: line.words.map((text) => ({ text, index: wordCount, delay: 200 + wordCount++ * 90 })),
-}))
-
 export default function Hero() {
+  const [role, setRole] = useState<Role>("staff")
+  const c = CONTENT[role]
+  const cardRef = useRef<HTMLDivElement>(null)
+
   const sectionRef = useRef<HTMLElement>(null)
-  const bgRef = useRef<HTMLDivElement>(null)
-  const contentRef = useRef<HTMLDivElement>(null)
 
-  // Scroll parallax: зураг удаан, контент арай хурдан хөдөлж бүдгэрнэ
-  useEffect(() => {
-    if (prefersReducedMotion()) return
-
-    let frame = 0
-
-    const update = () => {
-      frame = 0
-      const y = window.scrollY
-      const h = window.innerHeight
-      if (y > h * 1.2) return
-
-      if (bgRef.current) {
-        bgRef.current.style.transform = `translate3d(0, ${y * 0.35}px, 0)`
-      }
-      if (contentRef.current) {
-        const opacity = Math.max(0, 1 - y / (h * 0.75))
-        const el = contentRef.current
-        // Бүхэл пиксел рүү дугуйлна — бутархай шилжилтэд товч, текст хагархай зурагддаг
-        el.style.transform = y > 0 ? `translate3d(0, ${Math.round(y * 0.18)}px, 0)` : ""
-        // Бүрэн тунгалаг үед opacity-г бүр арилгаж, layer-ийг дахин тусгаарлахгүй
-        el.style.opacity = opacity >= 1 ? "" : opacity.toFixed(3)
-        el.style.visibility = opacity <= 0 ? "hidden" : ""
-      }
-    }
-
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-
-    update()
-    window.addEventListener("scroll", onScroll, { passive: true })
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener("scroll", onScroll)
-    }
-  }, [])
-
-  // Хулганыг дагах гэрлийн туяа
+  // Хулганыг дагах гэрэл — карт болон арын фон хоёуланд, зөвхөн хулганатай төхөөрөмж дээр
   const onPointerMove = (e: PointerEvent<HTMLElement>) => {
-    const el = sectionRef.current
-    if (!el || e.pointerType !== "mouse" || !hasFinePointer()) return
-    const rect = el.getBoundingClientRect()
-    el.style.setProperty("--mx", `${e.clientX - rect.left}px`)
-    el.style.setProperty("--my", `${e.clientY - rect.top}px`)
+    if (e.pointerType !== "mouse" || !hasFinePointer()) return
+    for (const el of [sectionRef.current, cardRef.current]) {
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      el.style.setProperty("--mx", `${e.clientX - rect.left}px`)
+      el.style.setProperty("--my", `${e.clientY - rect.top}px`)
+    }
   }
 
   return (
     <section
       ref={sectionRef}
       onPointerMove={onPointerMove}
-      className="group/hero relative min-h-screen overflow-hidden pt-30"
+      className="group/section relative px-3 sm:px-5 pt-24 md:pt-28 pb-6"
     >
-      {/* BG */}
-      <div ref={bgRef} className="absolute inset-0 transform-gpu will-change-transform">
+      {/* Арын фон дээр хулганыг дагах гэрэл */}
+      <div className="page-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/section:opacity-100" />
+
+      <div
+        ref={cardRef}
+        className="group/hero relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]"
+      >
+        {/* BG зураг */}
         <Image
           src="/hero-ub.png"
-          alt="Ulaanbaatar"
+          alt=""
           fill
           priority
-          className="object-cover animate-ken-burns"
+          sizes="(min-width: 1400px) 1400px, 100vw"
+          className="object-cover object-[70%_center] animate-ken-burns dark:brightness-110 dark:saturate-110"
         />
-      </div>
 
-      {/* Overlay */}
-      <div
-        className="absolute inset-0 bg-black/55"
-      />
+        {/* Зүүн талаас бараан градиент — текст уншигдахуйц, баруун тал нь зураг */}
+        <div className="absolute inset-0 bg-linear-to-r from-[#0B1230]/95 via-[#0B1230]/70 to-[#0B1230]/10 dark:from-[#0B1230]/90 dark:via-[#0B1230]/55 dark:to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-[#0B1230]/70 to-transparent md:hidden" />
 
-      {/* Доороос цагаан руу зөөлөн шилжих — дараагийн хэсэгтэй уялдана */}
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-linear-to-t from-black/40 to-transparent" />
+        {/* Хулганыг дагах spotlight */}
+        <div className="hero-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/hero:opacity-100" />
 
-      {/* Хөвөх gradient бөмбөлгүүд — зөвхөн компьютер дээр */}
-      <div className="hidden md:block absolute -top-20 -left-20 w-130 h-130 rounded-full bg-orange-500/25 blur-[120px] mix-blend-screen animate-orb" />
-      <div className="hidden md:block absolute -bottom-30 -right-10 w-150 h-150 rounded-full bg-amber-400/15 blur-[140px] mix-blend-screen animate-orb [animation-delay:-7s]" />
-
-      {/* Хулганыг дагах spotlight */}
-      <div className="hero-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-700 group-hover/hero:opacity-100" />
-
-      {/* CONTENT */}
-      <div
-        ref={contentRef}
-        className="relative z-10 min-h-[calc(100vh-120px)] flex items-center justify-center px-4"
-      >
-        <div
-          className="max-w-225 mx-auto text-center"
-        >
-          <p
-            className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-orange-400 tracking-[4px] font-bold text-xs animate-fade-up"
-          >
-            <span className="relative flex size-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-orange-400 opacity-75" />
-              <span className="relative inline-flex size-2 rounded-full bg-orange-400" />
-            </span>
-            АЖИЛ ХАЙЛТЫН ШИНЭ ОРЧИН
-          </p>
-
-          <h1
-            className="mt-6 text-4xl md:text-6xl font-black leading-tight text-white"
-          >
-            {headline.map((line, i) => (
-              <span key={i} className="block">
-                {line.words.map((word) => (
-                  <span
-                    key={word.text}
-                    className="inline-block mx-[0.12em] animate-word-in"
-                    style={{ animationDelay: `${word.delay}ms` }}
-                  >
-                    {/* Гэрэлтэлт үгээс үгэд дамжиж гүйх мэт харагдахаар үг бүрийн хөдөлгөөнийг хоцрооно */}
-                    <span
-                      className={line.accent ? "text-shimmer" : "text-shimmer-light"}
-                      style={{ animationDelay: `${word.index * 160}ms` }}
-                    >
-                      {word.text}
-                    </span>
-                  </span>
-                ))}
-              </span>
-            ))}
-          </h1>
-
-          <p
-            className="mt-6 text-base md:text-xl leading-7 md:leading-8 text-white/90 max-w-175 mx-auto animate-fade-up [animation-delay:750ms]"
-          >
-            Монголын ажил хайгч болон ажил олгогчийг нэг платформ дээр хурдан
-            бөгөөд найдвартай холбоно.
-          </p>
-
-          {/* BUTTONS */}
+        {/* CONTENT */}
+        <div className="relative z-10 flex min-h-[560px] md:min-h-[640px] flex-col justify-center px-6 py-14 sm:px-12 md:px-16 lg:px-20">
+          {/* Ажил хайгч / Ажил олгогч шилжүүлэгч */}
           <div
-            className="mt-10 flex justify-center gap-4 flex-wrap animate-fade-up [animation-delay:900ms]"
+            role="group"
+            aria-label="Хэн бэ?"
+            className="glow-ring inline-flex w-fit gap-1 rounded-full border border-white/20 bg-white/10 p-1.5 backdrop-blur-md animate-fade-up"
           >
-            <Magnetic className="w-full sm:w-auto">
-              {/* Холбоос өөрөө товчны загвартай — дотор нь <button> хийвэл Tab хоёр удаа зогсдог */}
-              <Link
-                href="/dashboard/staff/jobs"
-                className="orange-btn btn-shine w-full sm:w-55 h-13.5 flex items-center justify-center text-sm md:text-base"
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={role === t.id}
+                onClick={() => setRole(t.id)}
+                className={`h-10 rounded-full px-5 text-sm font-bold transition-all duration-300 ${
+                  role === t.id
+                    ? "bg-[#fff] text-[#0F1B3D] shadow-[0_6px_20px_rgba(0,0,0,.25)]"
+                    : "text-white/80 hover:text-white"
+                }`}
               >
-                Ажил хайх
-              </Link>
-            </Magnetic>
-
-            <Magnetic className="w-full sm:w-auto">
-              <Link
-                href="/dashboard/company/search-staff"
-                className="w-full sm:w-55 h-13.5 rounded-2xl text-white bg-white/30 border border-white/20 flex items-center justify-center text-sm md:text-base backdrop-blur-none active:translate-y-0 hover:bg-white/95 hover:text-gray-900 hover:border-white hover:shadow-[0_0_35px_rgba(255,255,255,0.65)] transition-all duration-300"
-              >
-                Ажилтан хайх
-              </Link>
-            </Magnetic>
+                {t.label}
+              </button>
+            ))}
           </div>
 
-          {/* STATS */}
-          <div className="mt-16 flex justify-center gap-5 flex-wrap"></div>
+          <div key={role} className="animate-fade-up">
+            <h1 className="mt-7 max-w-160 text-4xl sm:text-5xl lg:text-[64px] font-black leading-[1.05] tracking-tight text-white">
+              {c.title.map((line) => (
+                <span key={line} className="block">{line}</span>
+              ))}
+              <span className="block text-orange-400">{c.accent}</span>
+            </h1>
+
+            <p className="mt-5 max-w-130 text-base md:text-xl leading-7 md:leading-8 text-white/85">
+              {c.text}
+            </p>
+
+            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <Magnetic className="w-full sm:w-auto">
+                <Link
+                  href={c.href}
+                  className="orange-btn btn-shine w-full sm:w-auto sm:px-10 h-14 flex items-center justify-center text-base"
+                >
+                  {c.cta}
+                </Link>
+              </Magnetic>
+              <span className="flex items-center gap-2 text-sm font-semibold text-white/80">
+                <span className="size-2 rounded-full bg-orange-400" aria-hidden="true" />
+                {c.note}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
-
-      {/* SCROLL INDICATOR */}
-      <a
-        href="#features"
-        aria-label="Доош гүйлгэх"
-        className="absolute bottom-8 left-1/2 -translate-x-1/2 z-10 hidden md:flex h-11 w-7 justify-center rounded-full border-2 border-white/40 pt-2 animate-fade-up [animation-delay:1400ms] hover:border-white/80 transition-colors"
-      >
-        <span className="h-2 w-1 rounded-full bg-white animate-scroll-dot" />
-      </a>
     </section>
   )
 }
