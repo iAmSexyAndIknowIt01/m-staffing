@@ -69,7 +69,7 @@ export default function Hero() {
                 onClick={() => setRole(t.id)}
                 className={`h-10 rounded-full px-5 text-sm font-bold transition-all duration-300 ${
                   role === t.id
-                    ? "bg-white text-[#0F1B3D] shadow-[0_6px_20px_rgba(0,0,0,.25)]"
+                    ? "bg-[#fff] text-[#0F1B3D] shadow-[0_6px_20px_rgba(0,0,0,.25)]"
                     : "text-white/80 hover:text-white"
                 }`}
               >
