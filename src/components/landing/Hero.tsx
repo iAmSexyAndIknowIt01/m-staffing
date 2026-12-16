@@ -38,20 +38,30 @@ export default function Hero() {
   const c = CONTENT[role]
   const cardRef = useRef<HTMLDivElement>(null)
 
-  // Хулганыг дагах гэрэл — зөвхөн хулганатай төхөөрөмж дээр
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const el = cardRef.current
-    if (!el || e.pointerType !== "mouse" || !hasFinePointer()) return
-    const rect = el.getBoundingClientRect()
-    el.style.setProperty("--mx", `${e.clientX - rect.left}px`)
-    el.style.setProperty("--my", `${e.clientY - rect.top}px`)
+  const sectionRef = useRef<HTMLElement>(null)
+
+  // Хулганыг дагах гэрэл — карт болон арын фон хоёуланд, зөвхөн хулганатай төхөөрөмж дээр
+  const onPointerMove = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== "mouse" || !hasFinePointer()) return
+    for (const el of [sectionRef.current, cardRef.current]) {
+      if (!el) continue
+      const rect = el.getBoundingClientRect()
+      el.style.setProperty("--mx", `${e.clientX - rect.left}px`)
+      el.style.setProperty("--my", `${e.clientY - rect.top}px`)
+    }
   }
 
   return (
-    <section className="relative px-3 sm:px-5 pt-24 md:pt-28 pb-6">
+    <section
+      ref={sectionRef}
+      onPointerMove={onPointerMove}
+      className="group/section relative px-3 sm:px-5 pt-24 md:pt-28 pb-6"
+    >
+      {/* Арын фон дээр хулганыг дагах гэрэл */}
+      <div className="page-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/section:opacity-100" />
+
       <div
         ref={cardRef}
-        onPointerMove={onPointerMove}
         className="group/hero relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]"
       >
         {/* BG зураг */}

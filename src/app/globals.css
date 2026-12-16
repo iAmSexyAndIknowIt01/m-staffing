@@ -332,6 +332,23 @@ html.dark .text-shimmer-ink {
   );
 }
 
+/* Hero-гийн арын фон дээрх гэрэл: цайвар горимд бүдэг, dark горимд тод */
+.page-spotlight {
+  background: radial-gradient(
+    520px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(249, 115, 22, 0.1),
+    transparent 65%
+  );
+}
+
+:where(html.dark) .page-spotlight {
+  background: radial-gradient(
+    560px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(249, 115, 22, 0.2),
+    transparent 65%
+  );
+}
+
 /* Карт дээр хулганыг дагах гэрэл (TiltCard --mx/--my-г тохируулна) */
 .card-spotlight {
   pointer-events: none;
