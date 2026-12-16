@@ -12,6 +12,7 @@
     "theme:dark": "python3 scripts/generate-dark-theme.py"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@supabase/supabase-js": "^2.106.1",
     "html2pdf.js": "^0.14.0",
     "leaflet": "^1.9.4",
