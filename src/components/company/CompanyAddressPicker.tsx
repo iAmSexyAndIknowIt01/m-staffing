@@ -21,6 +21,9 @@ interface Props {
   inputId?: string
   label?: string
   placeholder?: string
+  // Гараар бичсэн биш, автоматаар бөглөсөн хаяг (жишээ нь байгууллагын хаяг) —
+  // цэгийг өөр газар зөөхөд энэ текстийг шинэ байршлын хаягаар солино
+  replaceableAddress?: string | null
 }
 
 const POINT_ZOOM = 17
@@ -33,6 +36,7 @@ export default function CompanyAddressPicker({
   inputId = "company-address",
   label = "Хаяг",
   placeholder = "Жишээ: Сүхбаатар дүүрэг, 1-р хороо, Central Tower",
+  replaceableAddress = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LeafletMap | null>(null)
@@ -43,6 +47,7 @@ export default function CompanyAddressPicker({
   const addressRef = useRef(value.address)
   // Хэрэглэгч өөрөө бичсэн хаягийг цэг чирэхэд дарж бичихгүйн тулд автоматаар бөглөсөн утгыг санана
   const autoAddressRef = useRef<string | null>(null)
+  const replaceableRef = useRef<string | null>(replaceableAddress)
   const reverseAbortRef = useRef<AbortController | null>(null)
 
   const [mapReady, setMapReady] = useState(false)
@@ -56,7 +61,11 @@ export default function CompanyAddressPicker({
   useEffect(() => {
     onChangeRef.current = onChange
     addressRef.current = value.address
+    replaceableRef.current = replaceableAddress?.trim() || null
   })
+
+  // Автоматаар бөглөсөн (гараар бичээгүй) хаяг эсэх
+  const isAutoAddress = (text: string) => text === autoAddressRef.current || (!!text && text === replaceableRef.current)
 
   const placeMarker = (lat: number, lng: number, zoom?: number) => {
     const L = leafletRef.current
@@ -85,7 +94,7 @@ export default function CompanyAddressPicker({
     setNotice(null)
 
     const current = addressRef.current.trim()
-    if (current && current !== autoAddressRef.current) return
+    if (current && !isAutoAddress(current)) return
 
     reverseAbortRef.current?.abort()
     const controller = new AbortController()
@@ -96,7 +105,7 @@ export default function CompanyAddressPicker({
         if (!label || controller.signal.aborted) return
         // Хүлээх хооронд хэрэглэгч хаягаа гараар бичсэн бол дарж бичихгүй
         const now = addressRef.current.trim()
-        if (now && now !== autoAddressRef.current && now !== current) return
+        if (now && !isAutoAddress(now) && now !== current) return
         autoAddressRef.current = label
         onChangeRef.current({ address: label })
       })

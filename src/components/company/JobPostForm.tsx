@@ -163,10 +163,10 @@ function readDraft(): Draft | null {
     if (!raw) return null
     const draft = JSON.parse(raw) as { values?: Partial<JobFormValues>; salaryMode?: SalaryMode; address?: Partial<AddressValue> }
     const values = { ...EMPTY, ...draft.values, workSchedule: toSchedule(draft.values?.workSchedule) }
+    // Хаягийг «утгатай ноорог» гэж тооцохгүй: шинэ зарт байгууллагын хаяг автоматаар бөглөгддөг
     const address = toAddress(draft.address)
     const meaningful = (["title", "category", "location", "description", "requirements"] as const).some((f) => values[f].trim())
       || (values.salary && values.salary !== SALARY_NEGOTIABLE)
-      || !sameAddress(address, EMPTY_ADDRESS)
     return meaningful ? { values, salaryMode: draft.salaryMode ?? "monthly", address } : null
   } catch {
     return null
@@ -224,7 +224,11 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
     fetch("/api/company/profile")
       .then((res) => res.json())
       .then((result) => {
-        if (cancelled || !result?.data) return
+        if (cancelled) return
+        if (!result?.data) {
+          setCompany({ name: "Танай байгууллага", logo_url: null })
+          return
+        }
         const d = result.data
         setCompany({ name: d.company_name || "Танай байгууллага", logo_url: d.logo_url || null })
         const saved = toAddress(d)
@@ -232,7 +236,9 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
         setCompanyAddress(saved)
         if (mode === "create") setAddress((prev) => (sameAddress(prev, EMPTY_ADDRESS) ? saved : prev))
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) setCompany({ name: "Танай байгууллага", logo_url: null })
+      })
     return () => {
       cancelled = true
     }
@@ -618,6 +624,7 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
             inputId="job-address"
             label="Хаяг"
             placeholder="Жишээ: Хан-Уул дүүрэг, 15-р хороо, Шангри-Ла молл"
+            replaceableAddress={companyAddress?.address}
           />
         </div>
 
