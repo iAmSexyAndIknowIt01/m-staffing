@@ -1,7 +1,9 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowRight, Briefcase, Calendar, Layers, MapPin, Wallet } from "lucide-react"
+import { ArrowRight, Briefcase, Calendar, ExternalLink, Layers, MapPin, Wallet } from "lucide-react"
+import CompanyLocationMap from "@/components/company/CompanyLocationMap"
+import { googleMapsUrl } from "@/lib/osmMap"
 import Navbar from "@/components/landing/Navbar"
 import Footer from "@/components/landing/Footer"
 import { getPublicJob } from "@/lib/publicJob"
@@ -119,6 +121,28 @@ export default async function PublicJobPage({ params }: Props) {
               Анкет илгээх <ArrowRight className="w-4 h-4" />
             </Link>
           </section>
+
+          {(job.address || job.coords) && (
+            <section className="rounded-3xl border border-gray-100 bg-white p-6 md:p-8">
+              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-orange-500" aria-hidden="true" /> Ажлын байрны байршил
+              </h2>
+              {job.address && <p className="mt-2 text-sm text-gray-600 break-words">{job.address}</p>}
+              {job.coords && (
+                <div className="mt-4 space-y-2">
+                  <CompanyLocationMap lat={job.coords.lat} lng={job.coords.lng} label={job.title} />
+                  <a
+                    href={googleMapsUrl(job.coords.lat, job.coords.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 hover:underline"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Google Maps-д нээх
+                  </a>
+                </div>
+              )}
+            </section>
+          )}
 
           <TextSection title="Ажлын үүрэг" text={job.description} />
           <TextSection title="Тавигдах шаардлага" text={job.requirements} />

@@ -25,7 +25,7 @@ export interface CompanyProfileUpdate {
 
 type Result = { ok: true; data: CompanyProfileUpdate } | { ok: false; error: string }
 
-function optionalText(value: unknown, max: number): string | null | undefined {
+export function optionalText(value: unknown, max: number): string | null | undefined {
   if (value === undefined || value === null) return null
   if (typeof value !== "string") return undefined
   const trimmed = value.trim()
@@ -50,7 +50,7 @@ const URL_FIELDS = [
 ] as const
 
 // null/undefined/"" -> null, муж доторх тоо -> тоо, бусад -> undefined (буруу)
-function optionalCoord(value: unknown, limit: number): number | null | undefined {
+export function optionalCoord(value: unknown, limit: number): number | null | undefined {
   if (value === undefined || value === null || value === "") return null
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN
   if (!Number.isFinite(n) || Math.abs(n) > limit) return undefined

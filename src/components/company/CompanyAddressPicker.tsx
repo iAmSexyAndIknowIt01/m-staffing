@@ -17,12 +17,23 @@ interface Props {
   value: AddressValue
   onChange: (next: Partial<AddressValue>) => void
   inputClass: string
+  // Нэг хуудсанд өөр зориулалтаар (ажлын зарын хаяг г.м.) ашиглахад
+  inputId?: string
+  label?: string
+  placeholder?: string
 }
 
 const POINT_ZOOM = 17
 
 // Компанийн хаягийг текстээр бичих эсвэл газрын зураг дээр цэг тавьж сонгох
-export default function CompanyAddressPicker({ value, onChange, inputClass }: Props) {
+export default function CompanyAddressPicker({
+  value,
+  onChange,
+  inputClass,
+  inputId = "company-address",
+  label = "Хаяг",
+  placeholder = "Жишээ: Сүхбаатар дүүрэг, 1-р хороо, Central Tower",
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const markerRef = useRef<Marker | null>(null)
@@ -210,12 +221,12 @@ export default function CompanyAddressPicker({ value, onChange, inputClass }: Pr
   return (
     <div className="space-y-3">
       <div>
-        <label htmlFor="company-address" className="block text-sm font-medium text-slate-700 mb-1.5">
-          Хаяг
+        <label htmlFor={inputId} className="block text-sm font-medium text-slate-700 mb-1.5">
+          {label}
         </label>
         <div className="flex gap-2">
           <input
-            id="company-address"
+            id={inputId}
             type="text"
             maxLength={300}
             value={value.address}
@@ -224,7 +235,7 @@ export default function CompanyAddressPicker({ value, onChange, inputClass }: Pr
               setResults(null)
             }}
             onKeyDown={onKeyDown}
-            placeholder="Жишээ: Сүхбаатар дүүрэг, 1-р хороо, Central Tower"
+            placeholder={placeholder}
             className={inputClass}
           />
           <button

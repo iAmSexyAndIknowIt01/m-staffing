@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase"
 import { TOKEN_COSTS, chargeJobCredit, formatTokens, getEffectiveSubscription } from "@/lib/plans"
 import { isPartTime, jobFormErrors, jobPostError } from "@/lib/jobPost"
 import { compactSchedule, toSchedule } from "@/lib/weeklySchedule"
+import { parseJobAddress } from "@/lib/jobAddress"
 import { isJobStatus, planStatusChange } from "@/lib/jobLifecycle"
 import { logCompanyActivity } from "@/lib/teamServer"
 
@@ -108,6 +109,13 @@ export async function PUT(
       return NextResponse.json({ error: inputError }, { status: 400 })
     }
 
+    // Хаягийн талбар илгээгээгүй хуучин клиентийн хүсэлтээр хадгалсан хаягийг арилгахгүй
+    const addr = parseJobAddress(body)
+    if (!addr.ok) {
+      return NextResponse.json({ error: addr.error }, { status: 400 })
+    }
+    const addressUpdate = "address" in body || "address_lat" in body ? addr.data : {}
+
     const { data: current, error: currentError } = await supabase
       .from("mt_openjob")
       .select("status, expires_at, paused_remaining_seconds")
@@ -161,6 +169,7 @@ export async function PUT(
         category,
         job_type: jobType,
         location,
+        ...addressUpdate,
         salary,
         salary_type: salary_type || salaryType || "monthly", // Сонгосон цалингийн төрлийг хадгалах
         description,

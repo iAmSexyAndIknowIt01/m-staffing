@@ -31,6 +31,10 @@ interface ApiRequestDetail {
     job_type: string | null
     salary_type: string | null
     location: string | null
+    address?: string | null
+    address_lat?: number | null
+    address_lng?: number | null
+    work_schedule?: unknown
     salary: string | null
     description: string | null
     requirements: string | null
@@ -101,6 +105,10 @@ export default function StaffRequestDetailPage({ params }: { params: Promise<{ j
           job_type: openJob?.job_type || "",
           salary_type: openJob?.salary_type || "",
           location: openJob?.location || "",
+          address: openJob?.address ?? null,
+          address_lat: openJob?.address_lat ?? null,
+          address_lng: openJob?.address_lng ?? null,
+          work_schedule: openJob?.work_schedule,
           salary: openJob?.salary || "",
           description: openJob?.description || "",
           requirements: openJob?.requirements || "",
