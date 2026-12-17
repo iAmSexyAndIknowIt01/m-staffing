@@ -62,7 +62,7 @@ export default function Hero() {
 
       <div
         ref={cardRef}
-        className="group/hero relative mx-auto max-w-350 min-h-[560px] md:min-h-[640px] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]"
+        className="group/hero relative mx-auto max-w-350 min-h-[560px] md:min-h-[max(640px,calc(100svh-8.5rem))] overflow-hidden rounded-[28px] md:rounded-[36px] bg-[#0F1B3D] dark:ring-1 dark:ring-white/10 dark:shadow-[0_30px_120px_-20px_rgba(249,115,22,.25)]"
       >
         {/* BG зураг */}
         <Image
@@ -82,7 +82,7 @@ export default function Hero() {
         <div className="hero-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/hero:opacity-100" />
 
         {/* CONTENT */}
-        <div className="relative z-10 flex min-h-[560px] md:min-h-[640px] flex-col justify-center px-6 py-14 sm:px-12 md:px-16 lg:px-20">
+        <div className="relative z-10 flex min-h-[560px] md:min-h-[max(640px,calc(100svh-8.5rem))] flex-col justify-center px-6 py-14 sm:px-12 md:px-16 lg:px-20">
           {/* Ажил хайгч / Ажил олгогч шилжүүлэгч */}
           <div
             role="group"
