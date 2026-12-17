@@ -44,6 +44,7 @@ export default function Features() {
           from-white
           via-[#fffaf6]
           to-white
+          mask-[linear-gradient(to_bottom,transparent,#000_180px)]
         "
       />
 
@@ -89,6 +90,7 @@ export default function Features() {
           bg-[linear-gradient(to_right,#000_1px,transparent_1px),linear-gradient(to_bottom,#000_1px,transparent_1px)]
           bg-size-[50px_50px]
           md:bg-size-[70px_70px]
+          mask-[linear-gradient(to_bottom,transparent,#000_180px)]
         "
       />
 
