@@ -55,7 +55,7 @@ export default function Hero() {
     <section
       ref={sectionRef}
       onPointerMove={onPointerMove}
-      className="group/section relative px-3 sm:px-5 pt-24 md:pt-28 pb-6"
+      className="group/section relative z-10 px-3 sm:px-5 pt-24 md:pt-28 pb-6"
     >
       {/* Арын фон дээр хулганыг дагах гэрэл */}
       <div className="page-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 group-hover/section:opacity-100" />
