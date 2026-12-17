@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { createPortal } from "react-dom"
-import { AlertTriangle, CheckCircle2, Eye, Loader2, MapPin, RotateCcw, Send, Sparkles, X, XCircle } from "lucide-react"
+import { AlertTriangle, Building2, CheckCircle2, Eye, Loader2, MapPin, RotateCcw, Send, Sparkles, X, XCircle } from "lucide-react"
 import LocationModal from "@/components/common/LocationModal"
 import Select from "@/components/common/Select"
 import Combobox from "@/components/common/Combobox"
 import JobDetailView from "@/components/staff/jobs/JobDetailView"
 import JobTemplatePicker from "@/components/company/JobTemplatePicker"
+import CompanyAddressPicker, { type AddressValue } from "@/components/company/CompanyAddressPicker"
+import { hasCoords } from "@/lib/osmMap"
 import { TOKEN_COSTS, formatTokens } from "@/lib/planCatalog"
 import { JOB_TYPE_TEMPLATE_LINES, adaptTemplateToJobType, getJobTemplates, type JobTemplate } from "@/lib/jobTemplates"
 import { showAlert, showConfirm } from "@/components/common/AppDialog"
@@ -50,6 +52,23 @@ const EMPTY: JobFormValues = {
   requirements: "",
   workSchedule: emptySchedule(),
 }
+
+const EMPTY_ADDRESS: AddressValue = { address: "", address_lat: null, address_lng: null }
+
+function toAddress(v: { address?: unknown; address_lat?: unknown; address_lng?: unknown } | null | undefined): AddressValue {
+  if (!v) return EMPTY_ADDRESS
+  const lat = typeof v.address_lat === "number" ? v.address_lat : null
+  const lng = typeof v.address_lng === "number" ? v.address_lng : null
+  const pinned = hasCoords(lat, lng)
+  return {
+    address: typeof v.address === "string" ? v.address : "",
+    address_lat: pinned ? lat : null,
+    address_lng: pinned ? lng : null,
+  }
+}
+
+const sameAddress = (a: AddressValue, b: AddressValue) =>
+  a.address.trim() === b.address.trim() && a.address_lat === b.address_lat && a.address_lng === b.address_lng
 
 const STATUS_OPTIONS = [
   { value: "active", label: "Идэвхтэй — ажил хайгчдад харагдана" },
@@ -108,6 +127,9 @@ interface JobPostFormProps {
     status?: string | null
     expires_at?: string | null
     work_schedule?: unknown
+    address?: string | null
+    address_lat?: number | null
+    address_lng?: number | null
   }
 }
 
@@ -131,7 +153,7 @@ function fromInitial(initial: JobPostFormProps["initial"]): { values: JobFormVal
   }
 }
 
-type Draft = { values: JobFormValues; salaryMode: SalaryMode }
+type Draft = { values: JobFormValues; salaryMode: SalaryMode; address: AddressValue }
 
 // Хадгалсан ноорог (зөвхөн хөтөч дээр; форм нь клиент дээр л зурагдана)
 function readDraft(): Draft | null {
@@ -139,11 +161,13 @@ function readDraft(): Draft | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY)
     if (!raw) return null
-    const draft = JSON.parse(raw) as { values?: Partial<JobFormValues>; salaryMode?: SalaryMode }
+    const draft = JSON.parse(raw) as { values?: Partial<JobFormValues>; salaryMode?: SalaryMode; address?: Partial<AddressValue> }
     const values = { ...EMPTY, ...draft.values, workSchedule: toSchedule(draft.values?.workSchedule) }
+    // Хаягийг «утгатай ноорог» гэж тооцохгүй: шинэ зарт байгууллагын хаяг автоматаар бөглөгддөг
+    const address = toAddress(draft.address)
     const meaningful = (["title", "category", "location", "description", "requirements"] as const).some((f) => values[f].trim())
       || (values.salary && values.salary !== SALARY_NEGOTIABLE)
-    return meaningful ? { values, salaryMode: draft.salaryMode ?? "monthly" } : null
+    return meaningful ? { values, salaryMode: draft.salaryMode ?? "monthly", address } : null
   } catch {
     return null
   }
@@ -154,6 +178,10 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
   const isClient = useIsClient()
   const [draft] = useState<Draft | null>(() => (mode === "create" ? readDraft() : null))
   const start = draft ? { values: draft.values, mode: draft.salaryMode } : fromInitial(initial)
+  // Ажлын байрны дэлгэрэнгүй хаяг, газрын зураг дээрх цэг (сонголттой)
+  const [address, setAddress] = useState<AddressValue>(() => draft?.address ?? toAddress(initial))
+  // Байгууллагын профайлд хадгалсан хаяг — «Байгууллагын хаягийг ашиглах»
+  const [companyAddress, setCompanyAddress] = useState<AddressValue | null>(null)
 
   const [values, setValues] = useState<JobFormValues>(start.values)
   const [salaryMode, setSalaryMode] = useState<SalaryMode>(start.mode)
@@ -184,6 +212,38 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
     setDirty(true)
   }
 
+  const updateAddress = (patch: Partial<AddressValue>) => {
+    setAddress((prev) => ({ ...prev, ...patch }))
+    setDirty(true)
+  }
+
+  // Байгууллагын нэр, лого (урьдчилсан харагдац) болон хаягийг нэг удаа татна.
+  // Шинэ зар хаяггүй эхэлбэл байгууллагын газрын зураг дээрх хаягийг санал болгож бөглөнө.
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/company/profile")
+      .then((res) => res.json())
+      .then((result) => {
+        if (cancelled) return
+        if (!result?.data) {
+          setCompany({ name: "Танай байгууллага", logo_url: null })
+          return
+        }
+        const d = result.data
+        setCompany({ name: d.company_name || "Танай байгууллага", logo_url: d.logo_url || null })
+        const saved = toAddress(d)
+        if (!saved.address.trim() && !hasCoords(saved.address_lat, saved.address_lng)) return
+        setCompanyAddress(saved)
+        if (mode === "create") setAddress((prev) => (sameAddress(prev, EMPTY_ADDRESS) ? saved : prev))
+      })
+      .catch(() => {
+        if (!cancelled) setCompany({ name: "Танай байгууллага", logo_url: null })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [mode])
+
   // Шинэ зар: зар нэмэх эрх, багцын лимитийг урьдчилан шалгана
   useEffect(() => {
     if (mode !== "create") return
@@ -211,13 +271,13 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
       // Нийтэлсний дараа хүлээгдэж байсан хадгалалт ноорог сэргээхээс сэргийлнэ
       if (doneRef.current) return
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ values, salaryMode }))
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ values, salaryMode, address }))
       } catch {
         // хадгалж чадахгүй бол алгасна
       }
     }, 400)
     return () => clearTimeout(t)
-  }, [mode, dirty, values, salaryMode])
+  }, [mode, dirty, values, salaryMode, address])
 
   // Хадгалаагүй өөрчлөлттэй үед хуудсыг хаах/refresh хийхэд анхааруулна
   useEffect(() => {
@@ -241,6 +301,7 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
       localStorage.removeItem(DRAFT_KEY)
     } catch {}
     setValues(EMPTY)
+    setAddress(companyAddress ?? EMPTY_ADDRESS)
     setSalaryMode("monthly")
     setLastAmount("")
     setTouched({})
@@ -257,17 +318,7 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
 
   const blocked = mode === "create" && limitInfo !== null && (!limitInfo.approved || limitInfo.reached)
 
-  const openPreview = async () => {
-    setPreviewOpen(true)
-    if (company) return
-    try {
-      const res = await fetch("/api/company/profile")
-      const result = await res.json()
-      if (result?.data) setCompany({ name: result.data.company_name || "Танай байгууллага", logo_url: result.data.logo_url || null })
-    } catch {
-      setCompany({ name: "Танай байгууллага", logo_url: null })
-    }
-  }
+  const openPreview = () => setPreviewOpen(true)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -290,6 +341,9 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
         description: values.description.trim(),
         requirements: values.requirements.trim(),
         salaryType: values.salaryType,
+        address: address.address.trim(),
+        address_lat: address.address_lat,
+        address_lng: address.address_lng,
       }
       const send = (confirmCredit?: boolean) =>
         fetch(mode === "create" ? "/api/jobs" : `/api/jobs/${jobId}`, {
@@ -539,6 +593,41 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
           <FieldError id="job-location-error" error={visible("location")} />
         </div>
 
+        {/* Ажлын байрны хаяг, газрын зураг — сонголттой. Ажил хайгчдад зарын дэлгэрэнгүйд газрын зургаар харагдана */}
+        <div className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold text-gray-700">
+                Ажлын байрны хаяг <span className="font-normal text-gray-400">(заавал биш)</span>
+              </p>
+              <p className="mt-0.5 text-xs text-gray-500">
+                Газрын зураг дээр тэмдэглэвэл ажил хайгчид хаана ажиллахаа зарын дэлгэрэнгүйгээс харна.
+              </p>
+            </div>
+            {companyAddress && !sameAddress(address, companyAddress) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddress(companyAddress)
+                  setDirty(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <Building2 className="w-3.5 h-3.5 text-orange-500" /> Байгууллагын хаягийг ашиглах
+              </button>
+            )}
+          </div>
+          <CompanyAddressPicker
+            value={address}
+            onChange={updateAddress}
+            inputClass={`${fieldClass("idle")} h-11`}
+            inputId="job-address"
+            label="Хаяг"
+            placeholder="Жишээ: Хан-Уул дүүрэг, 15-р хороо, Шангри-Ла молл"
+            replaceableAddress={companyAddress?.address}
+          />
+        </div>
+
         {/* Цалин */}
         <div>
           <Label htmlFor="job-salary" required>Цалин</Label>
@@ -765,6 +854,9 @@ export default function JobPostForm({ mode, jobId, initial }: JobPostFormProps) 
                     job_type: values.jobType,
                     salary_type: values.salaryType,
                     location: values.location || "Байршил сонгоогүй",
+                    address: address.address.trim() || null,
+                    address_lat: address.address_lat,
+                    address_lng: address.address_lng,
                     salary: values.salary,
                     description: values.description,
                     requirements: values.requirements,

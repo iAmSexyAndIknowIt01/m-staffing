@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  ExternalLink,
   Layers,
   Loader2,
   MapPin,
@@ -19,6 +20,8 @@ import {
 } from "lucide-react";
 import type { JobDetail, JobDetailHelpers } from "@/types/job";
 import DashboardPageHelp from "@/components/common/DashboardPageHelp"
+import CompanyLocationMap from "@/components/company/CompanyLocationMap"
+import { googleMapsUrl, hasCoords } from "@/lib/osmMap"
 
 function formatDate(value: string) {
   const d = new Date(value);
@@ -117,6 +120,7 @@ export default function JobDetailView({
   // formatSalary нь өөрөө "₮" нэмдэг тул дахин нэмэхгүй
   const negotiable = !job.salary || job.salary.trim() === SALARY_NEGOTIABLE || job.salary_type === "negotiable";
   const salaryText = negotiable ? "Тохиролцоно" : formatSalary(job.salary);
+  const pinned = hasCoords(job.address_lat, job.address_lng);
   const salaryTypeText = !negotiable && job.salary_type ? getSalaryTypeText(job.salary_type) : null;
 
   const busy = submitting || checkingProfile;
@@ -255,7 +259,21 @@ export default function JobDetailView({
             </InfoRow>
             <InfoRow icon={<MapPin className="w-4 h-4" />} label="Байршил">
               {job.location || "—"}
+              {job.address?.trim() && <span className="block mt-0.5 font-medium text-gray-500">{job.address}</span>}
             </InfoRow>
+            {pinned && (
+              <div className="pt-3 space-y-2">
+                <CompanyLocationMap lat={job.address_lat as number} lng={job.address_lng as number} label={job.title} />
+                <a
+                  href={googleMapsUrl(job.address_lat as number, job.address_lng as number)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-600 hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Google Maps-д нээх
+                </a>
+              </div>
+            )}
             <InfoRow icon={<Calendar className="w-4 h-4" />} label="Нийтэлсэн огноо">
               {formatDate(job.created_at)}
             </InfoRow>

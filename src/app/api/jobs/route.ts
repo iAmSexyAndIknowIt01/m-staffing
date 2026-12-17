@@ -7,6 +7,7 @@ import { compactSchedule, toSchedule } from "@/lib/weeklySchedule"
 import { JOB_POST_DAYS } from "@/lib/jobLifecycle"
 import { notifyJobOffer } from "@/lib/notifications"
 import { logCompanyActivity } from "@/lib/teamServer"
+import { parseJobAddress } from "@/lib/jobAddress"
 
 // ==========================================
 // 1. ШИНЭ АЖИЛ НЭМЭХ (POST)
@@ -46,6 +47,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: inputError }, { status: 400 })
     }
 
+    // Дэлгэрэнгүй хаяг, газрын зураг дээрх цэг (сонголттой)
+    const addr = parseJobAddress(body)
+    if (!addr.ok) {
+      return NextResponse.json({ error: addr.error }, { status: 400 })
+    }
+
     // 4. Зар нийтлэх M токен хасах (TOKEN_COSTS.post). Зар үүсэхгүй бол доор буцаана.
     const charge = await chargeTokens(userId, "post")
     if ("error" in charge) {
@@ -62,6 +69,7 @@ export async function POST(request: Request) {
           category: category.trim(),
           job_type: jobType,
           location: location.trim(),
+          ...addr.data,
           salary,                    // Жишээ нь: "2500000" эсвэл "Тохиролцоно"
           salary_type: salaryType || "monthly", // 'monthly' эсвэл 'hourly'
           description: description.trim(),
