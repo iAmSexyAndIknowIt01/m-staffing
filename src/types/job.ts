@@ -21,6 +21,10 @@ export interface JobDetail {
   requirements: string
   // Хагас цагийн зарын долоо хоногийн ажлын цаг (mt_openjob.work_schedule)
   work_schedule?: unknown
+  // Дэлгэрэнгүй хаяг, газрын зураг дээрх цэг (сонголттой)
+  address?: string | null
+  address_lat?: number | null
+  address_lng?: number | null
   created_at: string
   is_applied: boolean
   mt_company?: JobCompany

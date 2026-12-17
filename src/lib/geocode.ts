@@ -18,6 +18,8 @@ export function shortenAddress(displayName: string): string {
     .map((part) => part.replace(/[᠀-᢯ ]+/g, " ").replace(/\s+/g, " ").trim())
     .filter((part) => part && !/^\d{4,6}$/.test(part) && !/^(Монгол улс|Mongolia)$/i.test(part))
     .join(", ")
+    // DB-ийн хаягийн дээд урт (300) — хэт урт нэр хадгалахад алдаа өгөхөөс сэргийлнэ
+    .slice(0, 300)
 }
 
 export async function searchAddress(query: string, signal?: AbortSignal): Promise<GeocodeResult[]> {

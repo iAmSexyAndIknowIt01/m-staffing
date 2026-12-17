@@ -12,6 +12,9 @@ export type PublicJob = {
   jobTypeLabel: string
   salaryText: string
   location: string
+  address: string
+  // Газрын зураг дээр тэмдэглэсэн цэг (байхгүй бол null)
+  coords: { lat: number; lng: number } | null
   description: string
   requirements: string
   createdAt: string
@@ -28,7 +31,7 @@ export const getPublicJob = cache(async (id: string): Promise<PublicJob | null> 
 
   const { data: job, error } = await supabase
     .from("mt_openjob")
-    .select("id, title, category, job_type, salary, salary_type, location, description, requirements, created_at, user_id")
+    .select("id, title, category, job_type, salary, salary_type, location, address, address_lat, address_lng, description, requirements, created_at, user_id")
     .eq("id", id)
     .eq("status", "active")
     .maybeSingle()
@@ -56,6 +59,11 @@ export const getPublicJob = cache(async (id: string): Promise<PublicJob | null> 
     jobTypeLabel: getJobTypeLabel(job.job_type),
     salaryText: publicSalaryText(job.salary, job.salary_type),
     location: job.location ?? "",
+    address: job.address ?? "",
+    coords:
+      typeof job.address_lat === "number" && typeof job.address_lng === "number"
+        ? { lat: job.address_lat, lng: job.address_lng }
+        : null,
     description: job.description ?? "",
     requirements: job.requirements ?? "",
     createdAt: job.created_at,
