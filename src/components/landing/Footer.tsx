@@ -1,6 +1,7 @@
 import { Zap } from "lucide-react"
 import Link from "next/link"
 import UbSkyline from "./UbSkyline"
+import SocialLinks from "@/components/common/SocialLinks"
 
 export default function Footer() {
   return (
@@ -136,6 +137,8 @@ export default function Footer() {
                 Монголын ажил хайгч болон байгууллагуудыг илүү хурдан, илүү
                 ухаалаг байдлаар холбох шинэ үеийн платформ.
               </p>
+
+              <SocialLinks className="mt-6" />
             </div>
 
             {/* PLATFORM */}
