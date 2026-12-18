@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { ArrowUpRight, Mail, MapPin, Phone } from "lucide-react"
 import { SITE_CONTACT, SITE_NAME } from "@/lib/siteInfo"
+import SocialLinks from "@/components/common/SocialLinks"
 
 type FooterLink = { href: string; label: string }
 
@@ -74,6 +75,7 @@ export default function DashboardFooter({ role }: { role?: string }) {
             <p className="mt-5 max-w-xs text-sm leading-6 text-white/55">
               Ажил хайгч, ажил олгогчийг нэг дор холбож, цагийн болон бүтэн цагийн ажлыг хурдан, найдвартай олоход тусална.
             </p>
+            <SocialLinks className="mt-5" />
           </div>
 
           {/* Холбоо барих */}
